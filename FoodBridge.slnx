@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FoodBridge.API/FoodBridge.API.csproj" />
+    <Project Path="src/FoodBridge.Application/FoodBridge.Application.csproj" />
+    <Project Path="src/FoodBridge.Domain/FoodBridge.Domain.csproj" />
+    <Project Path="src/FoodBridge.Infrastructure/FoodBridge.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FoodBridge.IntegrationTests/FoodBridge.IntegrationTests.csproj" />
+    <Project Path="tests/FoodBridge.UnitTests/FoodBridge.UnitTests.csproj" />
+  </Folder>
+</Solution>
