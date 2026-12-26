@@ -37,7 +37,31 @@ public class Donor
     public Guid UserId { get; private set; }
     public string BusinessName { get; private set; }
     public VerificationStatus VerificationStatus { get; private set; }
+    public string? RejectionReason { get; private set; }
 
     public User User { get; private set; } = null!;
     public IReadOnlyCollection<Donation> Donations => _donations.AsReadOnly();
+
+    public void UpdateBusinessName(string businessName)
+    {
+        if (string.IsNullOrWhiteSpace(businessName))
+            throw new ArgumentException("Business name is required.", nameof(businessName));
+
+        BusinessName = businessName.Trim();
+    }
+
+    public void Approve()
+    {
+        VerificationStatus = VerificationStatus.Approved;
+        RejectionReason = null;
+    }
+
+    public void Reject(string reason)
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+            throw new ArgumentException("Rejection reason is required.", nameof(reason));
+
+        VerificationStatus = VerificationStatus.Rejected;
+        RejectionReason = reason.Trim();
+    }
 }

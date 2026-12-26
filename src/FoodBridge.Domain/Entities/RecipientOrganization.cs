@@ -12,6 +12,7 @@ public class RecipientOrganization
     protected RecipientOrganization()
     {
         OrganizationName = string.Empty;
+        CollectionCapability = string.Empty;
     }
 
     public RecipientOrganization(
@@ -20,6 +21,7 @@ public class RecipientOrganization
         string organizationName,
         int capacity,
         decimal serviceRadiusKm,
+        string collectionCapability = "SelfPickup",
         VerificationStatus verificationStatus = VerificationStatus.Pending,
         decimal? reliabilityScore = null)
     {
@@ -33,12 +35,15 @@ public class RecipientOrganization
             throw new ArgumentOutOfRangeException(nameof(capacity), "Capacity must be greater than zero.");
         if (serviceRadiusKm <= 0)
             throw new ArgumentOutOfRangeException(nameof(serviceRadiusKm), "Service radius must be greater than zero.");
+        if (string.IsNullOrWhiteSpace(collectionCapability))
+            throw new ArgumentException("Collection capability is required.", nameof(collectionCapability));
 
         RecipientId = recipientId;
         UserId = userId;
         OrganizationName = organizationName.Trim();
         Capacity = capacity;
         ServiceRadiusKm = serviceRadiusKm;
+        CollectionCapability = collectionCapability.Trim();
         VerificationStatus = verificationStatus;
         ReliabilityScore = reliabilityScore;
     }
@@ -48,9 +53,47 @@ public class RecipientOrganization
     public string OrganizationName { get; private set; }
     public int Capacity { get; private set; }
     public decimal ServiceRadiusKm { get; private set; }
+    public string CollectionCapability { get; private set; }
     public VerificationStatus VerificationStatus { get; private set; }
+    public string? RejectionReason { get; private set; }
     public decimal? ReliabilityScore { get; private set; }
 
     public User User { get; private set; } = null!;
     public IReadOnlyCollection<DonationRequest> DonationRequests => _donationRequests.AsReadOnly();
+
+    public void UpdateProfile(
+        string organizationName,
+        int capacity,
+        decimal serviceRadiusKm,
+        string collectionCapability)
+    {
+        if (string.IsNullOrWhiteSpace(organizationName))
+            throw new ArgumentException("Organization name is required.", nameof(organizationName));
+        if (capacity <= 0)
+            throw new ArgumentOutOfRangeException(nameof(capacity), "Capacity must be greater than zero.");
+        if (serviceRadiusKm <= 0)
+            throw new ArgumentOutOfRangeException(nameof(serviceRadiusKm), "Service radius must be greater than zero.");
+        if (string.IsNullOrWhiteSpace(collectionCapability))
+            throw new ArgumentException("Collection capability is required.", nameof(collectionCapability));
+
+        OrganizationName = organizationName.Trim();
+        Capacity = capacity;
+        ServiceRadiusKm = serviceRadiusKm;
+        CollectionCapability = collectionCapability.Trim();
+    }
+
+    public void Approve()
+    {
+        VerificationStatus = VerificationStatus.Approved;
+        RejectionReason = null;
+    }
+
+    public void Reject(string reason)
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+            throw new ArgumentException("Rejection reason is required.", nameof(reason));
+
+        VerificationStatus = VerificationStatus.Rejected;
+        RejectionReason = reason.Trim();
+    }
 }

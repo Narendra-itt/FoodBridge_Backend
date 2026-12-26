@@ -14,11 +14,13 @@ public class ApplicationDbContext : DbContext
     }
 
     public DbSet<User> Users => Set<User>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<Donor> Donors => Set<Donor>();
     public DbSet<RecipientOrganization> RecipientOrganizations => Set<RecipientOrganization>();
     public DbSet<Location> Locations => Set<Location>();
     public DbSet<Donation> Donations => Set<Donation>();
     public DbSet<DonationRequest> DonationRequests => Set<DonationRequest>();
+    public DbSet<Pickup> Pickups => Set<Pickup>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<FoodSafetyPolicy> FoodSafetyPolicies => Set<FoodSafetyPolicy>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();

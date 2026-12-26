@@ -37,6 +37,15 @@ public sealed class DonationRequestConfiguration : IEntityTypeConfiguration<Dona
         builder.Property(r => r.ActualQuantity)
             .HasPrecision(18, 3);
 
+        builder.Property(r => r.DonorReportedQuantity)
+            .HasPrecision(18, 3);
+
+        builder.Property(r => r.RecipientReportedQuantity)
+            .HasPrecision(18, 3);
+
+        builder.Property(r => r.DecisionReason)
+            .HasMaxLength(500);
+
         builder.Property(r => r.Status)
             .IsRequired()
             .HasConversion<string>()

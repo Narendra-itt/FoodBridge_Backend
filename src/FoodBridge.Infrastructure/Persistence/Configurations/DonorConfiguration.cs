@@ -24,6 +24,9 @@ public sealed class DonorConfiguration : IEntityTypeConfiguration<Donor>
             .HasConversion<string>()
             .HasMaxLength(50);
 
+        builder.Property(d => d.RejectionReason)
+            .HasMaxLength(500);
+
         builder.HasOne(d => d.User)
             .WithOne(u => u.Donor)
             .HasForeignKey<Donor>(d => d.UserId)

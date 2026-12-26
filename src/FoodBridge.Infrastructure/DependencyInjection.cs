@@ -1,5 +1,10 @@
 using FoodBridge.Application.Interfaces;
+using FoodBridge.Application.Interfaces.Repositories;
+using FoodBridge.Infrastructure.BackgroundJobs;
+using FoodBridge.Infrastructure.Notifications;
 using FoodBridge.Infrastructure.Persistence;
+using FoodBridge.Infrastructure.Repositories;
+using FoodBridge.Infrastructure.Security;
 using FoodBridge.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -28,7 +33,37 @@ public static class DependencyInjection
                 sqlOptions.EnableRetryOnFailure(maxRetryCount: 3);
             }));
 
+        var jwtSection = configuration.GetSection(JwtSettings.SectionName);
+        services.Configure<JwtSettings>(options =>
+        {
+            options.Issuer = jwtSection[nameof(JwtSettings.Issuer)] ?? string.Empty;
+            options.Audience = jwtSection[nameof(JwtSettings.Audience)] ?? string.Empty;
+            options.SecretKey = jwtSection[nameof(JwtSettings.SecretKey)] ?? string.Empty;
+            if (int.TryParse(jwtSection[nameof(JwtSettings.AccessTokenMinutes)], out var minutes))
+                options.AccessTokenMinutes = minutes;
+        });
+
+        services.AddScoped<IUnitOfWork, UnitOfWork>();
+        services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
+        services.AddScoped<IDonorRepository, DonorRepository>();
+        services.AddScoped<IRecipientRepository, RecipientRepository>();
+        services.AddScoped<ILocationRepository, LocationRepository>();
+        services.AddScoped<IDonationRepository, DonationRepository>();
+        services.AddScoped<IDonationRequestRepository, DonationRequestRepository>();
+        services.AddScoped<IPickupRepository, PickupRepository>();
+        services.AddScoped<INotificationRepository, NotificationRepository>();
+        services.AddScoped<IFoodSafetyPolicyRepository, FoodSafetyPolicyRepository>();
+        services.AddScoped<IAuditLogRepository, AuditLogRepository>();
+
         services.AddSingleton<IDateTimeProvider, SystemDateTimeProvider>();
+        services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
+        services.AddSingleton<IJwtTokenGenerator, JwtTokenGenerator>();
+        services.AddSingleton<IGeospatialService, HaversineGeospatialService>();
+        services.AddScoped<INotificationService, InAppNotificationService>();
+        services.AddScoped<IAuditService, AuditService>();
+
+        services.AddHostedService<ExpiryAndReminderBackgroundService>();
 
         return services;
     }

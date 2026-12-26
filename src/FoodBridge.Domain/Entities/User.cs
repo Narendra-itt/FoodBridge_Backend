@@ -9,6 +9,7 @@ public class User
 {
     private readonly List<Notification> _notifications = [];
     private readonly List<AuditLog> _auditLogs = [];
+    private readonly List<RefreshToken> _refreshTokens = [];
 
     protected User()
     {
@@ -58,4 +59,41 @@ public class User
     public RecipientOrganization? RecipientOrganization { get; private set; }
     public IReadOnlyCollection<Notification> Notifications => _notifications.AsReadOnly();
     public IReadOnlyCollection<AuditLog> AuditLogs => _auditLogs.AsReadOnly();
+    public IReadOnlyCollection<RefreshToken> RefreshTokens => _refreshTokens.AsReadOnly();
+
+    public void UpdateProfile(string name, DateTimeOffset updatedAt)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            throw new ArgumentException("Name is required.", nameof(name));
+
+        Name = name.Trim();
+        UpdatedAt = updatedAt;
+    }
+
+    public void Activate(DateTimeOffset updatedAt)
+    {
+        AccountStatus = AccountStatus.Active;
+        UpdatedAt = updatedAt;
+    }
+
+    public void Reject(DateTimeOffset updatedAt)
+    {
+        AccountStatus = AccountStatus.Rejected;
+        UpdatedAt = updatedAt;
+    }
+
+    public void Suspend(DateTimeOffset updatedAt)
+    {
+        AccountStatus = AccountStatus.Suspended;
+        UpdatedAt = updatedAt;
+    }
+
+    public void Reactivate(DateTimeOffset updatedAt)
+    {
+        if (AccountStatus != AccountStatus.Suspended)
+            throw new InvalidOperationException("Only suspended accounts can be reactivated.");
+
+        AccountStatus = AccountStatus.Active;
+        UpdatedAt = updatedAt;
+    }
 }
