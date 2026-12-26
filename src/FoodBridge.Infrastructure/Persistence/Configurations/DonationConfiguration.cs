@@ -36,6 +36,12 @@ public sealed class DonationConfiguration : IEntityTypeConfiguration<Donation>
             .IsRequired()
             .HasMaxLength(100);
 
+        builder.Property(d => d.Description)
+            .HasMaxLength(1000);
+
+        builder.Property(d => d.StorageNotes)
+            .HasMaxLength(1000);
+
         builder.Property(d => d.Quantity)
             .IsRequired()
             .HasPrecision(18, 3);

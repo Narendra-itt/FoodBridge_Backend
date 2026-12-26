@@ -33,10 +33,17 @@ public sealed class RecipientOrganizationConfiguration : IEntityTypeConfiguratio
             .IsRequired()
             .HasPrecision(8, 2);
 
+        builder.Property(r => r.CollectionCapability)
+            .IsRequired()
+            .HasMaxLength(100);
+
         builder.Property(r => r.VerificationStatus)
             .IsRequired()
             .HasConversion<string>()
             .HasMaxLength(50);
+
+        builder.Property(r => r.RejectionReason)
+            .HasMaxLength(500);
 
         builder.Property(r => r.ReliabilityScore)
             .HasPrecision(5, 2);

@@ -19,7 +19,7 @@ public class Notification
         NotificationType type,
         string message,
         DateTimeOffset createdAt,
-        NotificationDeliveryStatus deliveryStatus = NotificationDeliveryStatus.Pending)
+        NotificationDeliveryStatus deliveryStatus = NotificationDeliveryStatus.Sent)
     {
         if (notificationId == Guid.Empty)
             throw new ArgumentException("Notification ID cannot be empty.", nameof(notificationId));
@@ -48,4 +48,9 @@ public class Notification
     public DateTimeOffset CreatedAt { get; private set; }
 
     public User User { get; private set; } = null!;
+
+    public void MarkAsRead()
+    {
+        IsRead = true;
+    }
 }
