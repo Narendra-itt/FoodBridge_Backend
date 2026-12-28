@@ -30,5 +30,12 @@ public sealed class FoodSafetyPolicyConfiguration : IEntityTypeConfiguration<Foo
 
         builder.HasIndex(p => new { p.FoodCategory, p.IsActive, p.EffectiveFrom })
             .HasDatabaseName("IX_FoodSafetyPolicies_Category_Active_EffectiveFrom");
+
+        var seedDate = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        builder.HasData(
+            new FoodSafetyPolicy(Guid.Parse("11111111-1111-1111-1111-111111111101"), "PreparedMeals", 4, seedDate, true),
+            new FoodSafetyPolicy(Guid.Parse("11111111-1111-1111-1111-111111111102"), "BakedGoods", 24, seedDate, true),
+            new FoodSafetyPolicy(Guid.Parse("11111111-1111-1111-1111-111111111103"), "FreshProduce", 24, seedDate, true),
+            new FoodSafetyPolicy(Guid.Parse("11111111-1111-1111-1111-111111111104"), "PackagedDryGoods", 72, seedDate, true));
     }
 }
