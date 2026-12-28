@@ -36,4 +36,13 @@ public class FoodSafetyPolicy
     public int MaxHoldingHours { get; private set; }
     public DateTimeOffset EffectiveFrom { get; private set; }
     public bool IsActive { get; private set; }
+
+    public void Update(int maxHoldingHours, bool isActive)
+    {
+        if (maxHoldingHours <= 0)
+            throw new ArgumentOutOfRangeException(nameof(maxHoldingHours), "Max holding hours must be greater than zero.");
+
+        MaxHoldingHours = maxHoldingHours;
+        IsActive = isActive;
+    }
 }

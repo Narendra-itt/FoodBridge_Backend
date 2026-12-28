@@ -21,6 +21,40 @@ public sealed class UserRepository : IUserRepository
     public Task<bool> EmailExistsAsync(string email, CancellationToken cancellationToken = default) =>
         _dbContext.Users.AnyAsync(u => u.Email == email, cancellationToken);
 
+    public async Task<IReadOnlyList<User>> GetAllAsync(
+        UserRole? role,
+        AccountStatus? status,
+        int skip,
+        int take,
+        CancellationToken cancellationToken = default)
+    {
+        var query = _dbContext.Users.AsNoTracking().AsQueryable();
+        if (role.HasValue)
+            query = query.Where(u => u.Role == role.Value);
+        if (status.HasValue)
+            query = query.Where(u => u.AccountStatus == status.Value);
+
+        return await query
+            .OrderByDescending(u => u.CreatedAt)
+            .Skip(skip)
+            .Take(take)
+            .ToListAsync(cancellationToken);
+    }
+
+    public Task<int> CountAllAsync(
+        UserRole? role,
+        AccountStatus? status,
+        CancellationToken cancellationToken = default)
+    {
+        var query = _dbContext.Users.AsQueryable();
+        if (role.HasValue)
+            query = query.Where(u => u.Role == role.Value);
+        if (status.HasValue)
+            query = query.Where(u => u.AccountStatus == status.Value);
+
+        return query.CountAsync(cancellationToken);
+    }
+
     public Task AddAsync(User user, CancellationToken cancellationToken = default) =>
         _dbContext.Users.AddAsync(user, cancellationToken).AsTask();
 }
@@ -137,4 +171,27 @@ public sealed class LocationRepository : ILocationRepository
 
     public Task AddAsync(Location location, CancellationToken cancellationToken = default) =>
         _dbContext.Locations.AddAsync(location, cancellationToken).AsTask();
+}
+
+public sealed class EmailOtpRepository : IEmailOtpRepository
+{
+    private readonly ApplicationDbContext _dbContext;
+
+    public EmailOtpRepository(ApplicationDbContext dbContext) => _dbContext = dbContext;
+
+    public Task<EmailOtp?> GetLatestValidAsync(
+        string email,
+        string purpose,
+        DateTimeOffset utcNow,
+        CancellationToken cancellationToken = default)
+    {
+        var normalized = email.Trim().ToLowerInvariant();
+        return _dbContext.EmailOtps
+            .Where(o => o.Email == normalized && o.Purpose == purpose && !o.IsUsed && o.ExpiresAt > utcNow)
+            .OrderByDescending(o => o.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public Task AddAsync(EmailOtp otp, CancellationToken cancellationToken = default) =>
+        _dbContext.EmailOtps.AddAsync(otp, cancellationToken).AsTask();
 }

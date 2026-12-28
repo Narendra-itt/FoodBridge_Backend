@@ -8,6 +8,8 @@ public interface IUserRepository
     Task<User?> GetByIdAsync(Guid userId, CancellationToken cancellationToken = default);
     Task<User?> GetByEmailAsync(string email, CancellationToken cancellationToken = default);
     Task<bool> EmailExistsAsync(string email, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<User>> GetAllAsync(UserRole? role, AccountStatus? status, int skip, int take, CancellationToken cancellationToken = default);
+    Task<int> CountAllAsync(UserRole? role, AccountStatus? status, CancellationToken cancellationToken = default);
     Task AddAsync(User user, CancellationToken cancellationToken = default);
 }
 
@@ -43,4 +45,10 @@ public interface ILocationRepository
     Task<Location?> GetByIdAsync(Guid locationId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Location>> GetByOwnerAsync(LocationOwnerType ownerType, Guid ownerId, CancellationToken cancellationToken = default);
     Task AddAsync(Location location, CancellationToken cancellationToken = default);
+}
+
+public interface IEmailOtpRepository
+{
+    Task<EmailOtp?> GetLatestValidAsync(string email, string purpose, DateTimeOffset utcNow, CancellationToken cancellationToken = default);
+    Task AddAsync(EmailOtp otp, CancellationToken cancellationToken = default);
 }

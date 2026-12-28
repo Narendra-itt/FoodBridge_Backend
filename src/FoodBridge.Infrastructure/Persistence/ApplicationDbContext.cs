@@ -27,6 +27,9 @@ public class ApplicationDbContext : DbContext
     public DbSet<WaitlistEntry> WaitlistEntries => Set<WaitlistEntry>();
     public DbSet<MatchingConfiguration> MatchingConfigurations => Set<MatchingConfiguration>();
     public DbSet<DonationImage> DonationImages => Set<DonationImage>();
+    public DbSet<Complaint> Complaints => Set<Complaint>();
+    public DbSet<Feedback> Feedbacks => Set<Feedback>();
+    public DbSet<EmailOtp> EmailOtps => Set<EmailOtp>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

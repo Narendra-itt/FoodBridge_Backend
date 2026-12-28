@@ -17,5 +17,7 @@ public enum NotificationType
     HandoverConfirmed = 13,
     DiscrepancyReported = 14,
     NoShowRecorded = 15,
-    WaitlistOffer = 16
+    WaitlistOffer = 16,
+    ComplaintSubmitted = 17,
+    ComplaintResolved = 18
 }

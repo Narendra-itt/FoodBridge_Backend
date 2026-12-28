@@ -53,9 +53,25 @@ public static class DependencyInjection
                 options.Co2KgPerUnit = co2;
         });
 
+        var brevoSection = configuration.GetSection(BrevoSettings.SectionName);
+        services.Configure<BrevoSettings>(options =>
+        {
+            var configuredKey = brevoSection[nameof(BrevoSettings.ApiKey)];
+            var envKey = Environment.GetEnvironmentVariable("BREVO_API_KEY");
+            options.ApiKey = !string.IsNullOrWhiteSpace(envKey)
+                ? envKey
+                : configuredKey ?? string.Empty;
+            options.SenderEmail = brevoSection[nameof(BrevoSettings.SenderEmail)] ?? options.SenderEmail;
+            options.SenderName = brevoSection[nameof(BrevoSettings.SenderName)] ?? options.SenderName;
+            options.ApiBaseUrl = brevoSection[nameof(BrevoSettings.ApiBaseUrl)] ?? options.ApiBaseUrl;
+            if (bool.TryParse(brevoSection[nameof(BrevoSettings.Enabled)], out var enabled))
+                options.Enabled = enabled;
+        });
+
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
+        services.AddScoped<IEmailOtpRepository, EmailOtpRepository>();
         services.AddScoped<IDonorRepository, DonorRepository>();
         services.AddScoped<IRecipientRepository, RecipientRepository>();
         services.AddScoped<ILocationRepository, LocationRepository>();
@@ -65,6 +81,8 @@ public static class DependencyInjection
         services.AddScoped<INotificationRepository, NotificationRepository>();
         services.AddScoped<IFoodSafetyPolicyRepository, FoodSafetyPolicyRepository>();
         services.AddScoped<IAuditLogRepository, AuditLogRepository>();
+        services.AddScoped<IComplaintRepository, ComplaintRepository>();
+        services.AddScoped<IFeedbackRepository, FeedbackRepository>();
         services.AddScoped<IWaitlistRepository, WaitlistRepository>();
         services.AddScoped<IMatchingConfigurationRepository, MatchingConfigurationRepository>();
         services.AddScoped<IDonationImageRepository, DonationImageRepository>();

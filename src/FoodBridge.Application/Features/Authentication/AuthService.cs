@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using FoodBridge.Application.Exceptions;
 using FoodBridge.Application.Interfaces;
 using FoodBridge.Application.Interfaces.Repositories;
@@ -9,6 +11,7 @@ namespace FoodBridge.Application.Features.Authentication;
 public sealed class AuthService : IAuthService
 {
     private const int RefreshTokenLifetimeDays = 7;
+    private const int OtpLifetimeMinutes = 10;
 
     private readonly IUserRepository _userRepository;
     private readonly IDonorRepository _donorRepository;
@@ -20,6 +23,8 @@ public sealed class AuthService : IAuthService
     private readonly INotificationService _notificationService;
     private readonly IDateTimeProvider _dateTimeProvider;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IEmailOtpRepository? _emailOtpRepository;
+    private readonly IEmailService? _emailService;
 
     public AuthService(
         IUserRepository userRepository,
@@ -31,7 +36,9 @@ public sealed class AuthService : IAuthService
         IJwtTokenGenerator jwtTokenGenerator,
         INotificationService notificationService,
         IDateTimeProvider dateTimeProvider,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IEmailOtpRepository? emailOtpRepository = null,
+        IEmailService? emailService = null)
     {
         _userRepository = userRepository;
         _donorRepository = donorRepository;
@@ -43,6 +50,8 @@ public sealed class AuthService : IAuthService
         _notificationService = notificationService;
         _dateTimeProvider = dateTimeProvider;
         _unitOfWork = unitOfWork;
+        _emailOtpRepository = emailOtpRepository;
+        _emailService = emailService;
     }
 
     public async Task<RegisterResponse> RegisterAsync(
@@ -256,5 +265,91 @@ public sealed class AuthService : IAuthService
 
         if (errors.Count > 0)
             throw new ValidationException(errors);
+    }
+
+    public async Task<SendOtpResponse> SendOtpAsync(
+        SendOtpRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(request.Email) || !request.Email.Contains('@'))
+            throw new ValidationException("A valid email address is required.");
+
+        if (_emailOtpRepository is null)
+            throw new InvalidOperationException("Email OTP repository is not configured.");
+
+        var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+        var purpose = string.IsNullOrWhiteSpace(request.Purpose) ? "Registration" : request.Purpose.Trim();
+        var utcNow = _dateTimeProvider.UtcNow;
+        var expiresAt = utcNow.AddMinutes(OtpLifetimeMinutes);
+
+        var code = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
+        var codeHash = HashOtp(code);
+
+        var otp = new EmailOtp(
+            Guid.NewGuid(),
+            normalizedEmail,
+            codeHash,
+            purpose,
+            expiresAt,
+            utcNow);
+
+        await _emailOtpRepository.AddAsync(otp, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        var emailDispatched = false;
+        if (_emailService is not null)
+        {
+            var html = $"""
+                <div style="font-family:Segoe UI,Arial,sans-serif;max-width:560px;margin:0 auto;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+                  <div style="background:#1b4d3e;color:#ffffff;padding:18px 24px;">
+                    <h2 style="margin:0;font-size:18px;">FoodBridge Email Verification</h2>
+                  </div>
+                  <div style="padding:24px;background:#ffffff;color:#0f172a;">
+                    <p style="margin:0 0 12px;">Use the verification code below to verify your email address:</p>
+                    <div style="font-size:28px;font-weight:700;letter-spacing:6px;color:#1b4d3e;background:#ecfdf5;border:1px solid #a7f3d0;padding:14px 20px;border-radius:10px;display:inline-block;margin:8px 0 16px;">
+                      {code}
+                    </div>
+                    <p style="margin:0;font-size:13px;color:#64748b;">This code expires in {OtpLifetimeMinutes} minutes.</p>
+                  </div>
+                </div>
+                """;
+            emailDispatched = await _emailService.SendEmailAsync(
+                new EmailDispatchRequest(normalizedEmail, normalizedEmail, "FoodBridge — Your Verification OTP Code", html),
+                cancellationToken);
+        }
+
+        return new SendOtpResponse(normalizedEmail, expiresAt, emailDispatched);
+    }
+
+    public async Task<VerifyOtpResponse> VerifyOtpAsync(
+        VerifyOtpRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(request.Email) || !request.Email.Contains('@'))
+            throw new ValidationException("A valid email address is required.");
+        if (string.IsNullOrWhiteSpace(request.Code))
+            throw new ValidationException("Verification code is required.");
+
+        if (_emailOtpRepository is null)
+            throw new InvalidOperationException("Email OTP repository is not configured.");
+
+        var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+        var purpose = string.IsNullOrWhiteSpace(request.Purpose) ? "Registration" : request.Purpose.Trim();
+        var utcNow = _dateTimeProvider.UtcNow;
+
+        var otp = await _emailOtpRepository.GetLatestValidAsync(normalizedEmail, purpose, utcNow, cancellationToken);
+        if (otp is null || !otp.IsValid(utcNow) || !string.Equals(otp.CodeHash, HashOtp(request.Code.Trim()), StringComparison.Ordinal))
+            throw new ValidationException("Invalid or expired verification code.");
+
+        otp.MarkUsed();
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return new VerifyOtpResponse(true, "Email verified successfully.");
+    }
+
+    private static string HashOtp(string code)
+    {
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(code));
+        return Convert.ToHexString(bytes);
     }
 }
