@@ -11,6 +11,10 @@ public sealed record PendingVerificationDto(
 
 public sealed record RejectVerificationRequest(string Reason);
 
+public sealed record SuspendUserRequest(
+    bool CancelActiveListings = false,
+    string? Reason = null);
+
 public sealed record AccountStatusChangeDto(
     Guid UserId,
     AccountStatus AccountStatus);

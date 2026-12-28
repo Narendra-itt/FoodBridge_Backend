@@ -95,6 +95,7 @@ public static class DependencyInjection
         services.AddScoped<INotificationService, InAppNotificationService>();
         services.AddScoped<IAuditService, AuditService>();
         services.AddScoped<IAnalyticsService, AnalyticsService>();
+        services.AddScoped<FoodBridge.Application.Features.Reliability.IReliabilityScoreService, ReliabilityScoreService>();
 
         services.AddHostedService<ExpiryAndReminderBackgroundService>();
 

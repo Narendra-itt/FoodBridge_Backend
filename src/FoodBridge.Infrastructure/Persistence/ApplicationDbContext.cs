@@ -30,6 +30,7 @@ public class ApplicationDbContext : DbContext
     public DbSet<Complaint> Complaints => Set<Complaint>();
     public DbSet<Feedback> Feedbacks => Set<Feedback>();
     public DbSet<EmailOtp> EmailOtps => Set<EmailOtp>();
+    public DbSet<ReliabilityAppeal> ReliabilityAppeals => Set<ReliabilityAppeal>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

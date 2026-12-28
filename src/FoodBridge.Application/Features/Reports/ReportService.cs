@@ -137,4 +137,62 @@ public sealed class ReportService : IReportService
             filter.From,
             filter.To);
     }
+
+    public async Task<string> ExportDonationsCsvAsync(
+        Guid userId,
+        UserRole role,
+        ReportFilterQuery filter,
+        CancellationToken cancellationToken = default)
+    {
+        var pageResult = await GetDonationHistoryAsync(
+            userId,
+            role,
+            filter,
+            new PagedRequest(1, 10000),
+            cancellationToken);
+
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("Id,FoodName,Category,Quantity,Unit,Status,TimestampUtc");
+        foreach (var item in pageResult.Items)
+        {
+            sb.AppendLine(string.Join(",",
+                EscapeCsv(item.Id.ToString()),
+                EscapeCsv(item.FoodName),
+                EscapeCsv(item.Category),
+                item.Quantity.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                EscapeCsv(item.Unit),
+                EscapeCsv(item.Status),
+                EscapeCsv(item.Timestamp.ToUniversalTime().ToString("O"))));
+        }
+
+        return sb.ToString();
+    }
+
+    public async Task<string> ExportImpactCsvAsync(
+        Guid userId,
+        UserRole role,
+        ReportFilterQuery filter,
+        CancellationToken cancellationToken = default)
+    {
+        var impact = await GetImpactReportAsync(userId, role, filter, cancellationToken);
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("CompletedDonationsCount,CompletedRequestsCount,TotalRescuedQuantity,FromUtc,ToUtc");
+        sb.AppendLine(string.Join(",",
+            impact.CompletedDonationsCount,
+            impact.CompletedRequestsCount,
+            impact.TotalRescuedQuantity.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            EscapeCsv(impact.From?.ToUniversalTime().ToString("O") ?? string.Empty),
+            EscapeCsv(impact.To?.ToUniversalTime().ToString("O") ?? string.Empty)));
+
+        return sb.ToString();
+    }
+
+    private static string EscapeCsv(string value)
+    {
+        if (string.IsNullOrEmpty(value))
+            return "\"\"";
+
+        var sanitized = value.Replace("\"", "\"\"");
+        return $"\"{sanitized}\"";
+    }
 }

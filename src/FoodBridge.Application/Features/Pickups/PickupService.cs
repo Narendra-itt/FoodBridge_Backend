@@ -1,4 +1,7 @@
 using FoodBridge.Application.Exceptions;
+using FoodBridge.Application.Features.DonationRequests;
+using FoodBridge.Application.Features.Reliability;
+using FoodBridge.Application.Features.Waitlists;
 using FoodBridge.Application.Interfaces;
 using FoodBridge.Application.Interfaces.Repositories;
 using FoodBridge.Domain.Entities;
@@ -17,6 +20,8 @@ public sealed class PickupService : IPickupService
     private readonly IAuditService _auditService;
     private readonly IDateTimeProvider _dateTimeProvider;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IWaitlistService? _waitlistService;
+    private readonly IReliabilityScoreService? _reliabilityScoreService;
 
     public PickupService(
         IDonorRepository donorRepository,
@@ -27,7 +32,9 @@ public sealed class PickupService : IPickupService
         INotificationService notificationService,
         IAuditService auditService,
         IDateTimeProvider dateTimeProvider,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IWaitlistService? waitlistService = null,
+        IReliabilityScoreService? reliabilityScoreService = null)
     {
         _donorRepository = donorRepository;
         _recipientRepository = recipientRepository;
@@ -38,6 +45,8 @@ public sealed class PickupService : IPickupService
         _auditService = auditService;
         _dateTimeProvider = dateTimeProvider;
         _unitOfWork = unitOfWork;
+        _waitlistService = waitlistService;
+        _reliabilityScoreService = reliabilityScoreService;
     }
 
     public async Task<PickupOutcomeDto> ConfirmDonorHandoverAsync(
@@ -89,6 +98,7 @@ public sealed class PickupService : IPickupService
         Pickup? pickup = null;
         Guid recipientUserId = Guid.Empty;
         string foodName = string.Empty;
+        decimal releasedAmount = 0m;
 
         await _unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
@@ -102,7 +112,7 @@ public sealed class PickupService : IPickupService
                 throw new ForbiddenException("You do not own the donation for this request.");
 
             var utcNow = _dateTimeProvider.UtcNow;
-            var releasedAmount = donationRequest.ApprovedQuantity ?? 0m;
+            releasedAmount = donationRequest.ApprovedQuantity ?? 0m;
             var before = new { donationRequest.Status };
 
             try
@@ -140,6 +150,9 @@ public sealed class PickupService : IPickupService
             NotificationType.NoShowRecorded,
             $"A no-show was recorded for your pickup of '{foodName}'."),
             cancellationToken);
+
+        if (releasedAmount > 0 && _reliabilityScoreService is not null)
+            await _reliabilityScoreService.RecalculateAsync(donationRequest!.RecipientId, cancellationToken);
 
         return MapOutcome(donationRequest!, pickup!);
     }
@@ -200,6 +213,8 @@ public sealed class PickupService : IPickupService
         Guid donorUserId = Guid.Empty;
         Guid recipientUserId = Guid.Empty;
         string foodName = string.Empty;
+        decimal releasedUncollected = 0m;
+        Guid donationIdForWaitlist = Guid.Empty;
 
         await _unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
@@ -213,6 +228,8 @@ public sealed class PickupService : IPickupService
                 throw new ForbiddenException("You do not own the donation for this request.");
             if (!isDonor && donationRequest.RecipientId != ownerProfileId)
                 throw new ForbiddenException("You do not own this donation request.");
+            if (donationRequest.RequiresRecipientConfirmation)
+                throw new ConflictException("The recipient organization must confirm the adjusted quantity before handover can be confirmed.");
 
             var utcNow = _dateTimeProvider.UtcNow;
             if (utcNow >= donation.SafeUntil)
@@ -236,7 +253,23 @@ public sealed class PickupService : IPickupService
             if (donationRequest.Status == DonationRequestStatus.Completed)
             {
                 pickup.MarkHandedOver(utcNow, request.EvidenceReference);
-                await _auditService.LogAsync(userId, "DonationRequest", donationRequest.RequestId, "RequestCompleted", before, new { donationRequest.Status, donationRequest.ActualQuantity }, ct);
+                await _unitOfWork.SaveChangesAsync(ct);
+
+                var totalAllocated = await _requestRepository.GetActiveReservedQuantityAsync(donation.DonationId, ct);
+                var uncollected = Math.Max(0m, (donationRequest.ApprovedQuantity ?? 0m) - (donationRequest.ActualQuantity ?? 0m));
+
+                if (totalAllocated >= donation.Quantity)
+                {
+                    donation.MarkCompleted();
+                }
+                else if (uncollected > 0m && utcNow < donation.EffectiveExpiry)
+                {
+                    donation.RecalculateAllocationStatus(totalAllocated);
+                    releasedUncollected = uncollected;
+                    donationIdForWaitlist = donation.DonationId;
+                }
+
+                await _auditService.LogAsync(userId, "DonationRequest", donationRequest.RequestId, "RequestCompleted", before, new { donationRequest.Status, donationRequest.ActualQuantity, ReleasedUncollected = releasedUncollected }, ct);
             }
             else if (donationRequest.Status == DonationRequestStatus.Disputed)
             {
@@ -259,6 +292,12 @@ public sealed class PickupService : IPickupService
         {
             await _notificationService.SendAsync(new NotificationMessage(donorUserId, NotificationType.HandoverConfirmed, $"Handover completed for '{foodName}' ({donationRequest.ActualQuantity} units)."), cancellationToken);
             await _notificationService.SendAsync(new NotificationMessage(recipientUserId, NotificationType.HandoverConfirmed, $"Handover completed for '{foodName}' ({donationRequest.ActualQuantity} units)."), cancellationToken);
+
+            if (_reliabilityScoreService is not null)
+                await _reliabilityScoreService.RecalculateAsync(donationRequest.RecipientId, cancellationToken);
+
+            if (releasedUncollected > 0m && _waitlistService is not null)
+                await _waitlistService.NotifyNextEligibleAsync(donationIdForWaitlist, releasedUncollected, cancellationToken);
         }
 
         return MapOutcome(donationRequest, pickup!);
@@ -275,8 +314,31 @@ public sealed class PickupService : IPickupService
         return created;
     }
 
-    private static PickupOutcomeDto MapOutcome(DonationRequest request, Pickup pickup) =>
-        new(
+    private static PickupOutcomeDto MapOutcome(DonationRequest request, Pickup pickup)
+    {
+        var revealContact = request.IsActiveReservation || request.Status == DonationRequestStatus.Completed;
+        PartyContactDto? donorContact = null;
+        PartyContactDto? recipientContact = null;
+
+        if (revealContact)
+        {
+            if (request.Donation?.Donor?.User is not null)
+            {
+                donorContact = new PartyContactDto(
+                    request.Donation.Donor.BusinessName,
+                    request.Donation.Donor.User.Email,
+                    request.Donation.Location?.Address);
+            }
+
+            if (request.RecipientOrganization?.User is not null)
+            {
+                recipientContact = new PartyContactDto(
+                    request.RecipientOrganization.OrganizationName,
+                    request.RecipientOrganization.User.Email);
+            }
+        }
+
+        return new PickupOutcomeDto(
             request.RequestId,
             request.Status,
             pickup.PickupStatus,
@@ -285,5 +347,8 @@ public sealed class PickupService : IPickupService
             request.RecipientReportedQuantity,
             pickup.HandoverAt,
             pickup.NoShowAt,
-            pickup.DiscrepancyNotes);
+            pickup.DiscrepancyNotes,
+            donorContact,
+            recipientContact);
+    }
 }

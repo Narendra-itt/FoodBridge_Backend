@@ -69,6 +69,22 @@ public sealed class DonationService : IDonationService
             utcNow,
             cancellationToken);
 
+        if (!request.AcknowledgeDuplicate)
+        {
+            var existing = await _donationRepository.GetByDonorIdAsync(donor.DonorId, 0, int.MaxValue, cancellationToken);
+            var startUtc = request.PickupStart.ToUniversalTime();
+            var deadlineUtc = request.PickupDeadline.ToUniversalTime();
+            var duplicate = existing.FirstOrDefault(d =>
+                d.Status is DonationStatus.Draft or DonationStatus.Available or DonationStatus.PartiallyReserved or DonationStatus.FullyReserved or DonationStatus.Paused
+                && d.LocationId == request.LocationId
+                && string.Equals(d.FoodName, request.FoodName.Trim(), StringComparison.OrdinalIgnoreCase)
+                && d.PickupStart < deadlineUtc
+                && d.PickupDeadline > startUtc);
+
+            if (duplicate is not null)
+                throw new ConflictException($"DUPLICATE_LISTING_WARNING: A similar active listing ('{duplicate.FoodName}') already exists for this location and pickup window. Acknowledge to create anyway.");
+        }
+
         var donation = new Donation(
             Guid.NewGuid(),
             donor.DonorId,
@@ -111,7 +127,36 @@ public sealed class DonationService : IDonationService
             utcNow,
             cancellationToken);
 
+        if (!request.AcknowledgeDuplicate)
+        {
+            var existing = await _donationRepository.GetByDonorIdAsync(donor.DonorId, 0, int.MaxValue, cancellationToken);
+            var startUtc = request.PickupStart.ToUniversalTime();
+            var deadlineUtc = request.PickupDeadline.ToUniversalTime();
+            var duplicate = existing.FirstOrDefault(d =>
+                d.Status is DonationStatus.Draft or DonationStatus.Available or DonationStatus.PartiallyReserved or DonationStatus.FullyReserved or DonationStatus.Paused
+                && d.LocationId == request.LocationId
+                && string.Equals(d.FoodName, request.FoodName.Trim(), StringComparison.OrdinalIgnoreCase)
+                && d.PickupStart < deadlineUtc
+                && d.PickupDeadline > startUtc);
+
+            if (duplicate is not null)
+                throw new ConflictException($"DUPLICATE_LISTING_WARNING: A similar active listing ('{duplicate.FoodName}') already exists for this location and pickup window. Acknowledge to create anyway.");
+        }
+
         var reserved = await _requestRepository.GetActiveReservedQuantityAsync(donationId, cancellationToken);
+        var existingRequests = await _requestRepository.GetByDonationIdAsync(donationId, 0, int.MaxValue, cancellationToken);
+        var newDeadlineUtc = request.PickupDeadline.ToUniversalTime();
+        if (newDeadlineUtc < donation.PickupDeadline)
+        {
+            var conflicting = existingRequests.FirstOrDefault(r =>
+                r.IsActiveReservation
+                && r.ExpectedArrivalAt.HasValue
+                && r.ExpectedArrivalAt.Value > newDeadlineUtc);
+
+            if (conflicting is not null)
+                throw new ConflictException($"New pickup deadline ({newDeadlineUtc:u}) is earlier than a recipient's confirmed expected arrival ({conflicting.ExpectedArrivalAt!.Value:u}).");
+        }
+
         var before = new { donation.FoodName, donation.Quantity, donation.PickupDeadline, donation.Status };
 
         try
@@ -127,7 +172,7 @@ public sealed class DonationService : IDonationService
                 request.PreparedAt.ToUniversalTime(),
                 safeUntil,
                 request.PickupStart.ToUniversalTime(),
-                request.PickupDeadline.ToUniversalTime(),
+                newDeadlineUtc,
                 request.StorageNotes,
                 reserved);
         }
@@ -138,6 +183,18 @@ public sealed class DonationService : IDonationService
 
         await _auditService.LogAsync(userId, "Donation", donation.DonationId, "Updated", before, new { donation.FoodName, donation.Quantity, donation.PickupDeadline, donation.Status }, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        if (before.Quantity != donation.Quantity || before.PickupDeadline != donation.PickupDeadline)
+        {
+            foreach (var req in existingRequests.Where(r => r.IsActiveReservation || r.Status == DonationRequestStatus.Pending))
+            {
+                await _notificationService.SendAsync(new NotificationMessage(
+                    req.RecipientOrganization.UserId,
+                    NotificationType.DonationUpdated,
+                    $"Listing '{donation.FoodName}' was updated (Quantity: {donation.Quantity} {donation.Unit}, Pickup deadline: {donation.PickupDeadline:g})."),
+                    cancellationToken);
+            }
+        }
 
         return MapToDto(donation, reserved);
     }

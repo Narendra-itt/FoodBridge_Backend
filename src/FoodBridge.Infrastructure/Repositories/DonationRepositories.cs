@@ -142,20 +142,26 @@ public sealed class DonationRequestRepository : IDonationRequestRepository
 
     public Task<DonationRequest?> GetByIdWithDetailsAsync(Guid requestId, CancellationToken cancellationToken = default) =>
         _dbContext.DonationRequests
-            .Include(r => r.Donation).ThenInclude(d => d.Donor)
-            .Include(r => r.RecipientOrganization)
+            .Include(r => r.Donation).ThenInclude(d => d.Donor).ThenInclude(dn => dn.User)
+            .Include(r => r.Donation).ThenInclude(d => d.Location)
+            .Include(r => r.RecipientOrganization).ThenInclude(ro => ro.User)
             .FirstOrDefaultAsync(r => r.RequestId == requestId, cancellationToken);
 
     public async Task<decimal> GetActiveReservedQuantityAsync(Guid donationId, CancellationToken cancellationToken = default)
     {
-        var reserved = await _dbContext.DonationRequests
+        var activeReserved = await _dbContext.DonationRequests
             .Where(r => r.DonationId == donationId
                      && (r.Status == DonationRequestStatus.Accepted
                       || r.Status == DonationRequestStatus.PartiallyAccepted
                       || r.Status == DonationRequestStatus.AwaitingPickup))
             .SumAsync(r => r.ApprovedQuantity ?? 0m, cancellationToken);
 
-        return reserved;
+        var completedConsumed = await _dbContext.DonationRequests
+            .Where(r => r.DonationId == donationId
+                     && r.Status == DonationRequestStatus.Completed)
+            .SumAsync(r => r.ActualQuantity ?? r.ApprovedQuantity ?? 0m, cancellationToken);
+
+        return activeReserved + completedConsumed;
     }
 
     public async Task<IReadOnlyList<DonationRequest>> GetByDonationIdAsync(
@@ -164,7 +170,9 @@ public sealed class DonationRequestRepository : IDonationRequestRepository
         int take,
         CancellationToken cancellationToken = default) =>
         await _dbContext.DonationRequests
-            .Include(r => r.RecipientOrganization)
+            .Include(r => r.Donation).ThenInclude(d => d.Donor).ThenInclude(dn => dn.User)
+            .Include(r => r.Donation).ThenInclude(d => d.Location)
+            .Include(r => r.RecipientOrganization).ThenInclude(ro => ro.User)
             .Where(r => r.DonationId == donationId)
             .OrderByDescending(r => r.CreatedAt)
             .Skip(skip)
@@ -180,7 +188,9 @@ public sealed class DonationRequestRepository : IDonationRequestRepository
         int take,
         CancellationToken cancellationToken = default) =>
         await _dbContext.DonationRequests
-            .Include(r => r.Donation)
+            .Include(r => r.Donation).ThenInclude(d => d.Donor).ThenInclude(dn => dn.User)
+            .Include(r => r.Donation).ThenInclude(d => d.Location)
+            .Include(r => r.RecipientOrganization).ThenInclude(ro => ro.User)
             .Where(r => r.RecipientId == recipientId)
             .OrderByDescending(r => r.CreatedAt)
             .Skip(skip)

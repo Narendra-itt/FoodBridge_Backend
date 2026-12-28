@@ -1,3 +1,4 @@
+using FoodBridge.Application.Features.DonationRequests;
 using FoodBridge.Domain.Enums;
 
 namespace FoodBridge.Application.Features.Pickups;
@@ -22,4 +23,6 @@ public sealed record PickupOutcomeDto(
     decimal? RecipientReportedQuantity,
     DateTimeOffset? HandoverAt,
     DateTimeOffset? NoShowAt,
-    string? DiscrepancyNotes);
+    string? DiscrepancyNotes,
+    PartyContactDto? DonorContact = null,
+    PartyContactDto? RecipientContact = null);

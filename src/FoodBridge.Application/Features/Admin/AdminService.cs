@@ -12,6 +12,7 @@ public sealed class AdminService : IAdminService
     private readonly IDonorRepository _donorRepository;
     private readonly IRecipientRepository _recipientRepository;
     private readonly IDonationRepository _donationRepository;
+    private readonly IDonationRequestRepository? _requestRepository;
     private readonly IAuditLogRepository _auditLogRepository;
     private readonly IFoodSafetyPolicyRepository _policyRepository;
     private readonly INotificationService _notificationService;
@@ -29,12 +30,14 @@ public sealed class AdminService : IAdminService
         INotificationService notificationService,
         IAuditService auditService,
         IDateTimeProvider dateTimeProvider,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IDonationRequestRepository? requestRepository = null)
     {
         _userRepository = userRepository;
         _donorRepository = donorRepository;
         _recipientRepository = recipientRepository;
         _donationRepository = donationRepository;
+        _requestRepository = requestRepository;
         _auditLogRepository = auditLogRepository;
         _policyRepository = policyRepository;
         _notificationService = notificationService;
@@ -162,21 +165,84 @@ public sealed class AdminService : IAdminService
     public async Task<AccountStatusChangeDto> SuspendUserAsync(
         Guid adminUserId,
         Guid targetUserId,
+        SuspendUserRequest? request = null,
         CancellationToken cancellationToken = default)
     {
         var user = await _userRepository.GetByIdAsync(targetUserId, cancellationToken)
             ?? throw new NotFoundException("User", targetUserId);
 
+        var cancelActiveListings = request?.CancelActiveListings ?? false;
         var before = new { user.AccountStatus };
         user.Suspend(_dateTimeProvider.UtcNow);
 
-        await _auditService.LogAsync(adminUserId, "User", user.UserId, "AccountSuspended", before, new { user.AccountStatus }, cancellationToken);
+        var recipientNotifications = new List<(Guid UserId, string Message)>();
+        if (user.Role == UserRole.Donor)
+        {
+            var donor = await _donorRepository.GetByUserIdAsync(user.UserId, cancellationToken);
+            if (donor is not null)
+            {
+                var donations = await _donationRepository.GetByDonorIdAsync(donor.DonorId, 0, int.MaxValue, cancellationToken);
+                var activeDonations = donations.Where(d => d.Status is DonationStatus.Draft
+                    or DonationStatus.Available
+                    or DonationStatus.PartiallyReserved
+                    or DonationStatus.FullyReserved
+                    or DonationStatus.Paused).ToList();
+
+                foreach (var donation in activeDonations)
+                {
+                    if (_requestRepository is not null)
+                    {
+                        var requests = await _requestRepository.GetByDonationIdAsync(donation.DonationId, 0, int.MaxValue, cancellationToken);
+                        foreach (var req in requests)
+                        {
+                            if (cancelActiveListings && (req.IsActiveReservation || req.Status == DonationRequestStatus.Pending))
+                            {
+                                req.Cancel();
+                                recipientNotifications.Add((
+                                    req.RecipientOrganization.UserId,
+                                    $"Your request for '{donation.FoodName}' was cancelled because the donor account was suspended."));
+                            }
+                            else if (!cancelActiveListings && req.IsActiveReservation)
+                            {
+                                recipientNotifications.Add((
+                                    req.RecipientOrganization.UserId,
+                                    $"Donor for '{donation.FoodName}' was suspended. Your reservation remains active; you may cancel or contact support if needed."));
+                            }
+                        }
+                    }
+
+                    if (cancelActiveListings)
+                    {
+                        var dBefore = new { donation.Status };
+                        donation.Cancel();
+                        await _auditService.LogAsync(adminUserId, "Donation", donation.DonationId, "CancelledOnDonorSuspension", dBefore, new { donation.Status }, cancellationToken);
+                    }
+                }
+            }
+        }
+
+        await _auditService.LogAsync(
+            adminUserId,
+            "User",
+            user.UserId,
+            "AccountSuspended",
+            before,
+            new { user.AccountStatus, CancelActiveListings = cancelActiveListings, request?.Reason },
+            cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         await _notificationService.SendAsync(new NotificationMessage(
             user.UserId,
             NotificationType.AccountStatusChanged,
             "Your account has been suspended by an administrator."), cancellationToken);
+
+        foreach (var (recipientUserId, msg) in recipientNotifications)
+        {
+            await _notificationService.SendAsync(new NotificationMessage(
+                recipientUserId,
+                NotificationType.DonationCancelled,
+                msg), cancellationToken);
+        }
 
         return new AccountStatusChangeDto(user.UserId, user.AccountStatus);
     }

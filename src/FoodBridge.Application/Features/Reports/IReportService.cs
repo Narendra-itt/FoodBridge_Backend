@@ -17,4 +17,16 @@ public interface IReportService
         UserRole role,
         ReportFilterQuery filter,
         CancellationToken cancellationToken = default);
+
+    Task<string> ExportDonationsCsvAsync(
+        Guid userId,
+        UserRole role,
+        ReportFilterQuery filter,
+        CancellationToken cancellationToken = default);
+
+    Task<string> ExportImpactCsvAsync(
+        Guid userId,
+        UserRole role,
+        ReportFilterQuery filter,
+        CancellationToken cancellationToken = default);
 }

@@ -96,4 +96,12 @@ public class RecipientOrganization
         VerificationStatus = VerificationStatus.Rejected;
         RejectionReason = reason.Trim();
     }
+
+    public void UpdateReliabilityScore(decimal score)
+    {
+        if (score < 0m || score > 100m)
+            throw new ArgumentOutOfRangeException(nameof(score), "Reliability score must be between 0 and 100.");
+
+        ReliabilityScore = Math.Round(score, 2, MidpointRounding.AwayFromZero);
+    }
 }

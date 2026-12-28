@@ -1,5 +1,6 @@
 using FoodBridge.Application.Common;
 using FoodBridge.Application.Features.Recipients;
+using FoodBridge.Application.Features.Reliability;
 using FoodBridge.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -11,11 +12,16 @@ namespace FoodBridge.API.Controllers;
 public sealed class RecipientsController : ApiControllerBase
 {
     private readonly IRecipientService _recipientService;
+    private readonly IReliabilityScoreService _reliabilityScoreService;
 
-    public RecipientsController(IRecipientService recipientService, ICurrentUserService currentUserService)
+    public RecipientsController(
+        IRecipientService recipientService,
+        IReliabilityScoreService reliabilityScoreService,
+        ICurrentUserService currentUserService)
         : base(currentUserService)
     {
         _recipientService = recipientService;
+        _reliabilityScoreService = reliabilityScoreService;
     }
 
     [HttpPost]
@@ -40,5 +46,23 @@ public sealed class RecipientsController : ApiControllerBase
     {
         var result = await _recipientService.UpdateMyProfileAsync(CurrentUserId, request, cancellationToken);
         return Ok(ApiResponse<RecipientProfileDto>.Ok(result));
+    }
+
+    [HttpGet("me/reliability")]
+    [ProducesResponseType(typeof(ApiResponse<ReliabilityBreakdownDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetMyReliability(CancellationToken cancellationToken)
+    {
+        var result = await _reliabilityScoreService.GetMyReliabilityAsync(CurrentUserId, cancellationToken);
+        return Ok(ApiResponse<ReliabilityBreakdownDto>.Ok(result));
+    }
+
+    [HttpPost("me/reliability/appeal")]
+    [ProducesResponseType(typeof(ApiResponse<ReliabilityAppealDto>), StatusCodes.Status201Created)]
+    public async Task<IActionResult> SubmitReliabilityAppeal(
+        [FromBody] SubmitReliabilityAppealRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _reliabilityScoreService.SubmitAppealAsync(CurrentUserId, request, cancellationToken);
+        return StatusCode(StatusCodes.Status201Created, ApiResponse<ReliabilityAppealDto>.Ok(result, "Reliability appeal submitted."));
     }
 }

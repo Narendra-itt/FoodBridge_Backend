@@ -293,6 +293,9 @@ namespace FoodBridge.Infrastructure.Persistence.Migrations
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
 
+                    b.Property<bool>("RequiresRecipientConfirmation")
+                        .HasColumnType("bit");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -760,6 +763,53 @@ namespace FoodBridge.Infrastructure.Persistence.Migrations
                     b.ToTable("RefreshTokens", (string)null);
                 });
 
+            modelBuilder.Entity("FoodBridge.Domain.Entities.ReliabilityAppeal", b =>
+                {
+                    b.Property<Guid>("AppealId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("AdjustedScore")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<string>("AdminNotes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<Guid>("RecipientId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("RequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ReviewedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("ReviewedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.HasKey("AppealId");
+
+                    b.HasIndex("RecipientId", "Status")
+                        .HasDatabaseName("IX_ReliabilityAppeals_RecipientId_Status");
+
+                    b.ToTable("ReliabilityAppeals", (string)null);
+                });
+
             modelBuilder.Entity("FoodBridge.Domain.Entities.User", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -1015,6 +1065,17 @@ namespace FoodBridge.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("FoodBridge.Domain.Entities.ReliabilityAppeal", b =>
+                {
+                    b.HasOne("FoodBridge.Domain.Entities.RecipientOrganization", "RecipientOrganization")
+                        .WithMany()
+                        .HasForeignKey("RecipientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("RecipientOrganization");
                 });
 
             modelBuilder.Entity("FoodBridge.Domain.Entities.WaitlistEntry", b =>

@@ -74,6 +74,15 @@ public sealed class DonationRequestsController : ApiControllerBase
         return Ok(ApiResponse<DonationRequestDto>.Ok(result));
     }
 
+    [HttpPost("api/requests/{requestId:guid}/confirm-adjustment")]
+    [Authorize(Roles = "RecipientOrganization")]
+    [ProducesResponseType(typeof(ApiResponse<DonationRequestDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ConfirmAdjustment(Guid requestId, CancellationToken cancellationToken)
+    {
+        var result = await _requestService.ConfirmAdjustmentAsync(CurrentUserId, requestId, cancellationToken);
+        return Ok(ApiResponse<DonationRequestDto>.Ok(result, "Adjusted quantity confirmed."));
+    }
+
     [HttpPost("api/requests/{requestId:guid}/decline")]
     [Authorize(Roles = "Donor")]
     [ProducesResponseType(typeof(ApiResponse<DonationRequestDto>), StatusCodes.Status200OK)]

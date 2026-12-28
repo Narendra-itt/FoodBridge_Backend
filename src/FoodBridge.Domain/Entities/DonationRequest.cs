@@ -54,6 +54,7 @@ public class DonationRequest
     public decimal? RecipientReportedQuantity { get; private set; }
     public DateTimeOffset? DonorConfirmedAt { get; private set; }
     public DateTimeOffset? RecipientConfirmedAt { get; private set; }
+    public bool RequiresRecipientConfirmation { get; private set; }
 
     public Donation Donation { get; private set; } = null!;
     public RecipientOrganization RecipientOrganization { get; private set; } = null!;
@@ -85,9 +86,18 @@ public class DonationRequest
             throw new ArgumentOutOfRangeException(nameof(adjustedQuantity), "Adjusted quantity must be greater than zero.");
 
         ApprovedQuantity = adjustedQuantity;
+        RequiresRecipientConfirmation = true;
         Status = adjustedQuantity < RequestedQuantity
             ? DonationRequestStatus.PartiallyAccepted
             : DonationRequestStatus.Accepted;
+    }
+
+    public void ConfirmAdjustment()
+    {
+        if (!IsActiveReservation || !RequiresRecipientConfirmation)
+            throw new InvalidOperationException("No pending quantity adjustment requires confirmation.");
+
+        RequiresRecipientConfirmation = false;
     }
 
     public void Decline(string? reason = null)

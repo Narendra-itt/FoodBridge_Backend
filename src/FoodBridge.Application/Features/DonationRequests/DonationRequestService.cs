@@ -1,5 +1,6 @@
 using FoodBridge.Application.Common;
 using FoodBridge.Application.Exceptions;
+using FoodBridge.Application.Features.Reliability;
 using FoodBridge.Application.Features.Waitlists;
 using FoodBridge.Application.Interfaces;
 using FoodBridge.Application.Interfaces.Repositories;
@@ -21,6 +22,7 @@ public sealed class DonationRequestService : IDonationRequestService
     private readonly IDateTimeProvider _dateTimeProvider;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IWaitlistService? _waitlistService;
+    private readonly IReliabilityScoreService? _reliabilityScoreService;
 
     public DonationRequestService(
         IUserRepository userRepository,
@@ -33,7 +35,8 @@ public sealed class DonationRequestService : IDonationRequestService
         IAuditService auditService,
         IDateTimeProvider dateTimeProvider,
         IUnitOfWork unitOfWork,
-        IWaitlistService? waitlistService = null)
+        IWaitlistService? waitlistService = null,
+        IReliabilityScoreService? reliabilityScoreService = null)
     {
         _userRepository = userRepository;
         _donorRepository = donorRepository;
@@ -46,6 +49,7 @@ public sealed class DonationRequestService : IDonationRequestService
         _dateTimeProvider = dateTimeProvider;
         _unitOfWork = unitOfWork;
         _waitlistService = waitlistService;
+        _reliabilityScoreService = reliabilityScoreService;
     }
 
     public async Task<DonationRequestDto> SubmitAsync(
@@ -288,6 +292,47 @@ public sealed class DonationRequestService : IDonationRequestService
         return MapToDto(donationRequest!, recipientName);
     }
 
+    public async Task<DonationRequestDto> ConfirmAdjustmentAsync(
+        Guid userId,
+        Guid requestId,
+        CancellationToken cancellationToken = default)
+    {
+        var recipient = await GetVerifiedActiveRecipientAsync(userId, cancellationToken);
+        var donationRequest = await _requestRepository.GetByIdWithDetailsAsync(requestId, cancellationToken)
+            ?? throw new NotFoundException("DonationRequest", requestId);
+
+        if (donationRequest.RecipientId != recipient.RecipientId)
+            throw new ForbiddenException("You do not own this donation request.");
+
+        var before = new { donationRequest.RequiresRecipientConfirmation, donationRequest.Status };
+        try
+        {
+            donationRequest.ConfirmAdjustment();
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new ConflictException(ex.Message, ex);
+        }
+
+        await _auditService.LogAsync(
+            userId,
+            "DonationRequest",
+            donationRequest.RequestId,
+            "AdjustmentConfirmed",
+            before,
+            new { donationRequest.RequiresRecipientConfirmation, donationRequest.Status },
+            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        await _notificationService.SendAsync(new NotificationMessage(
+            donationRequest.Donation.Donor.UserId,
+            NotificationType.RequestAccepted,
+            $"{recipient.OrganizationName} confirmed the adjusted quantity ({donationRequest.ApprovedQuantity} units) for '{donationRequest.Donation.FoodName}'."),
+            cancellationToken);
+
+        return MapToDto(donationRequest, recipient.OrganizationName);
+    }
+
     public async Task<DonationRequestDto> DeclineAsync(
         Guid userId,
         Guid requestId,
@@ -395,6 +440,9 @@ public sealed class DonationRequestService : IDonationRequestService
         if (releasedQuantity > 0 && _waitlistService is not null)
             await _waitlistService.NotifyNextEligibleAsync(donationId, releasedQuantity, cancellationToken);
 
+        if (releasedQuantity > 0 && _reliabilityScoreService is not null)
+            await _reliabilityScoreService.RecalculateAsync(recipient.RecipientId, cancellationToken);
+
         return MapToDto(donationRequest!, recipient.OrganizationName);
     }
 
@@ -419,8 +467,31 @@ public sealed class DonationRequestService : IDonationRequestService
         return recipient;
     }
 
-    private static DonationRequestDto MapToDto(DonationRequest request, string recipientName) =>
-        new(
+    private static DonationRequestDto MapToDto(DonationRequest request, string recipientName)
+    {
+        var revealContact = request.IsActiveReservation || request.Status == DonationRequestStatus.Completed;
+        PartyContactDto? donorContact = null;
+        PartyContactDto? recipientContact = null;
+
+        if (revealContact)
+        {
+            if (request.Donation?.Donor?.User is not null)
+            {
+                donorContact = new PartyContactDto(
+                    request.Donation.Donor.BusinessName,
+                    request.Donation.Donor.User.Email,
+                    request.Donation.Location?.Address);
+            }
+
+            if (request.RecipientOrganization?.User is not null)
+            {
+                recipientContact = new PartyContactDto(
+                    request.RecipientOrganization.OrganizationName,
+                    request.RecipientOrganization.User.Email);
+            }
+        }
+
+        return new DonationRequestDto(
             request.RequestId,
             request.DonationId,
             request.RecipientId,
@@ -431,5 +502,9 @@ public sealed class DonationRequestService : IDonationRequestService
             request.Status,
             request.ExpectedArrivalAt,
             request.CreatedAt,
-            request.DecisionReason);
+            request.DecisionReason,
+            request.RequiresRecipientConfirmation,
+            donorContact,
+            recipientContact);
+    }
 }
