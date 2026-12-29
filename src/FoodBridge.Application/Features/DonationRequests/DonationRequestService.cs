@@ -23,6 +23,7 @@ public sealed class DonationRequestService : IDonationRequestService
     private readonly IUnitOfWork _unitOfWork;
     private readonly IWaitlistService? _waitlistService;
     private readonly IReliabilityScoreService? _reliabilityScoreService;
+    private readonly IWaitlistRepository? _waitlistRepository;
 
     public DonationRequestService(
         IUserRepository userRepository,
@@ -36,7 +37,8 @@ public sealed class DonationRequestService : IDonationRequestService
         IDateTimeProvider dateTimeProvider,
         IUnitOfWork unitOfWork,
         IWaitlistService? waitlistService = null,
-        IReliabilityScoreService? reliabilityScoreService = null)
+        IReliabilityScoreService? reliabilityScoreService = null,
+        IWaitlistRepository? waitlistRepository = null)
     {
         _userRepository = userRepository;
         _donorRepository = donorRepository;
@@ -50,6 +52,7 @@ public sealed class DonationRequestService : IDonationRequestService
         _unitOfWork = unitOfWork;
         _waitlistService = waitlistService;
         _reliabilityScoreService = reliabilityScoreService;
+        _waitlistRepository = waitlistRepository;
     }
 
     public async Task<DonationRequestDto> SubmitAsync(
@@ -75,6 +78,23 @@ public sealed class DonationRequestService : IDonationRequestService
         var remaining = donation.Quantity - reserved;
         if (request.RequestedQuantity > remaining)
             throw new ValidationException($"Requested quantity ({request.RequestedQuantity}) exceeds remaining available quantity ({remaining}).");
+
+        if (_waitlistRepository is not null)
+        {
+            var activeOffers = await _waitlistRepository.GetActiveOffersByDonationIdAsync(donationId, utcNow, cancellationToken);
+            var myOffer = activeOffers.FirstOrDefault(o => o.RecipientId == recipient.RecipientId);
+            if (myOffer is not null)
+            {
+                myOffer.MarkAccepted();
+            }
+            else if (activeOffers.Count > 0)
+            {
+                var heldQuantity = activeOffers.Sum(o => Math.Min(o.RequestedQuantity, remaining));
+                var unheldRemaining = Math.Max(0m, remaining - heldQuantity);
+                if (request.RequestedQuantity > unheldRemaining)
+                    throw new ConflictException("Remaining quantity is currently reserved for a waitlisted organization's active offer window.");
+            }
+        }
 
         var donationRequest = new DonationRequest(
             Guid.NewGuid(),

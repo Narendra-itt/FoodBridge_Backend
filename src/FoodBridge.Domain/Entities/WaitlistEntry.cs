@@ -60,6 +60,14 @@ public class WaitlistEntry
         OfferExpiresAt = offerExpiresAt;
     }
 
+    public void MarkAccepted()
+    {
+        if (Status != WaitlistStatus.Offered)
+            return;
+
+        Status = WaitlistStatus.Accepted;
+    }
+
     public void Cancel()
     {
         if (Status is WaitlistStatus.Expired or WaitlistStatus.Cancelled)

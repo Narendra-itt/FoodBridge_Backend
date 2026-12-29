@@ -38,10 +38,11 @@ public sealed class ReliabilityScoreService : IReliabilityScoreService
             .FirstOrDefaultAsync(r => r.RecipientId == recipientId, cancellationToken)
             ?? throw new NotFoundException("RecipientOrganization", recipientId);
 
-        var (computedScore, _, _, _, _) = await ComputeMetricsAsync(recipientId, cancellationToken);
-        recipient.UpdateReliabilityScore(computedScore);
+        var (formulaScore, _, _, _, _) = await ComputeMetricsAsync(recipientId, cancellationToken);
+        var effectiveScore = Math.Clamp(formulaScore + recipient.ScoreOffset, 0m, 100m);
+        recipient.UpdateReliabilityScore(effectiveScore);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
-        return computedScore;
+        return effectiveScore;
     }
 
     public async Task<ReliabilityBreakdownDto> GetMyReliabilityAsync(Guid userId, CancellationToken cancellationToken = default)
@@ -141,7 +142,9 @@ public sealed class ReliabilityScoreService : IReliabilityScoreService
             .FirstOrDefaultAsync(r => r.RecipientId == recipientId, cancellationToken)
             ?? throw new NotFoundException("RecipientOrganization", recipientId);
 
-        var before = new { recipient.ReliabilityScore };
+        var before = new { recipient.ReliabilityScore, recipient.ScoreOffset };
+        var (formulaScore, _, _, _, _) = await ComputeMetricsAsync(recipientId, cancellationToken);
+        recipient.SetScoreOffset(request.NewScore - formulaScore);
         recipient.UpdateReliabilityScore(request.NewScore);
 
         await _auditService.LogAsync(
@@ -150,7 +153,7 @@ public sealed class ReliabilityScoreService : IReliabilityScoreService
             recipient.RecipientId,
             "ReliabilityScoreOverridden",
             before,
-            new { recipient.ReliabilityScore, Reason = request.Reason.Trim() },
+            new { recipient.ReliabilityScore, recipient.ScoreOffset, Reason = request.Reason.Trim() },
             cancellationToken);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -198,11 +201,17 @@ public sealed class ReliabilityScoreService : IReliabilityScoreService
         }
 
         if (request.Approve && request.AdjustedScore.HasValue)
+        {
+            var (formulaScore, _, _, _, _) = await ComputeMetricsAsync(appeal.RecipientId, cancellationToken);
+            appeal.RecipientOrganization.SetScoreOffset(request.AdjustedScore.Value - formulaScore);
             appeal.RecipientOrganization.UpdateReliabilityScore(request.AdjustedScore.Value);
+        }
         else if (request.Approve)
         {
-            var (computed, _, _, _, _) = await ComputeMetricsAsync(appeal.RecipientId, cancellationToken);
-            appeal.RecipientOrganization.UpdateReliabilityScore(computed);
+            var (formulaScore, _, _, _, _) = await ComputeMetricsAsync(appeal.RecipientId, cancellationToken);
+            appeal.RecipientOrganization.SetScoreOffset(appeal.RecipientOrganization.ScoreOffset + 10m);
+            var effective = Math.Clamp(formulaScore + appeal.RecipientOrganization.ScoreOffset, 0m, 100m);
+            appeal.RecipientOrganization.UpdateReliabilityScore(effective);
         }
 
         await _auditService.LogAsync(
@@ -236,8 +245,9 @@ public sealed class ReliabilityScoreService : IReliabilityScoreService
         RecipientOrganization recipient,
         CancellationToken cancellationToken)
     {
-        var (computedScore, completedPickups, recipientCancellations, confirmedNoShows, unresolvedIncidents) =
+        var (formulaScore, completedPickups, recipientCancellations, confirmedNoShows, unresolvedIncidents) =
             await ComputeMetricsAsync(recipient.RecipientId, cancellationToken);
+        var computedScore = Math.Clamp(formulaScore + recipient.ScoreOffset, 0m, 100m);
 
         var appeals = await _dbContext.ReliabilityAppeals
             .AsNoTracking()
@@ -245,12 +255,16 @@ public sealed class ReliabilityScoreService : IReliabilityScoreService
             .OrderByDescending(a => a.CreatedAt)
             .ToListAsync(cancellationToken);
 
+        var offsetNote = recipient.ScoreOffset != 0m
+            ? $" Admin adjustment offset: {(recipient.ScoreOffset > 0 ? "+" : "")}{recipient.ScoreOffset:0.##}."
+            : string.Empty;
+
         var explanation =
             $"Rolling {RollingWindowDays}-day score starts at 80: +{Math.Min(20, completedPickups * 4)} from {completedPickups} completed pickup(s), " +
             $"-{recipientCancellations * 5} from {recipientCancellations} recipient cancellation(s) of accepted requests, " +
             $"-{confirmedNoShows * 10} from {confirmedNoShows} confirmed no-show(s), " +
             $"-{unresolvedIncidents * 8} from {unresolvedIncidents} unresolved incident(s). " +
-            "Donor cancellations and expired/unsafe food events are excluded.";
+            $"Donor cancellations and expired/unsafe food events are excluded.{offsetNote}";
 
         return new ReliabilityBreakdownDto(
             recipient.RecipientId,

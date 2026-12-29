@@ -144,16 +144,54 @@ public sealed class ReportService : IReportService
         ReportFilterQuery filter,
         CancellationToken cancellationToken = default)
     {
-        var pageResult = await GetDonationHistoryAsync(
-            userId,
-            role,
-            filter,
-            new PagedRequest(1, 10000),
-            cancellationToken);
+        IReadOnlyList<DonationHistoryItemDto> items;
+        if (role == UserRole.RecipientOrganization)
+        {
+            var recipient = await _recipientRepository.GetByUserIdAsync(userId, cancellationToken)
+                ?? throw new NotFoundException("RecipientOrganization", userId);
+
+            var requests = await _requestRepository.GetByRecipientIdAsync(recipient.RecipientId, 0, int.MaxValue, cancellationToken);
+            items = requests
+                .Where(r => (!filter.From.HasValue || r.CreatedAt >= filter.From.Value)
+                         && (!filter.To.HasValue || r.CreatedAt <= filter.To.Value))
+                .Select(r => new DonationHistoryItemDto(
+                    r.RequestId,
+                    r.Donation?.FoodName ?? string.Empty,
+                    r.Donation?.Category ?? string.Empty,
+                    r.ActualQuantity ?? r.ApprovedQuantity ?? r.RequestedQuantity,
+                    r.Donation?.Unit ?? string.Empty,
+                    r.Status.ToString(),
+                    r.CreatedAt))
+                .ToList();
+        }
+        else
+        {
+            Guid? donorId = null;
+            if (role == UserRole.Donor)
+            {
+                var donor = await _donorRepository.GetByUserIdAsync(userId, cancellationToken)
+                    ?? throw new NotFoundException("Donor", userId);
+                donorId = donor.DonorId;
+            }
+            else if (role != UserRole.Admin)
+            {
+                throw new ForbiddenException("Your role does not have access to donation reports.");
+            }
+
+            var donations = await _donationRepository.GetForReportAsync(donorId, filter.From, filter.To, cancellationToken);
+            items = donations.Select(d => new DonationHistoryItemDto(
+                d.DonationId,
+                d.FoodName,
+                d.Category,
+                d.Quantity,
+                d.Unit,
+                d.Status.ToString(),
+                d.PreparedAt)).ToList();
+        }
 
         var sb = new System.Text.StringBuilder();
         sb.AppendLine("Id,FoodName,Category,Quantity,Unit,Status,TimestampUtc");
-        foreach (var item in pageResult.Items)
+        foreach (var item in items)
         {
             sb.AppendLine(string.Join(",",
                 EscapeCsv(item.Id.ToString()),
@@ -192,7 +230,10 @@ public sealed class ReportService : IReportService
         if (string.IsNullOrEmpty(value))
             return "\"\"";
 
-        var sanitized = value.Replace("\"", "\"\"");
+        var neutralized = value[0] is '=' or '+' or '-' or '@' or '\t' or '\r'
+            ? $"'{value}"
+            : value;
+        var sanitized = neutralized.Replace("\"", "\"\"");
         return $"\"{sanitized}\"";
     }
 }

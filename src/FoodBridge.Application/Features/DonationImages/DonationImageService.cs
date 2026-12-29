@@ -2,6 +2,7 @@ using FoodBridge.Application.Exceptions;
 using FoodBridge.Application.Interfaces;
 using FoodBridge.Application.Interfaces.Repositories;
 using FoodBridge.Domain.Entities;
+using FoodBridge.Domain.Enums;
 
 namespace FoodBridge.Application.Features.DonationImages;
 
@@ -18,6 +19,8 @@ public sealed class DonationImageService : IDonationImageService
     };
 
     private readonly IDonorRepository _donorRepository;
+    private readonly IUserRepository _userRepository;
+    private readonly IRecipientRepository _recipientRepository;
     private readonly IDonationRepository _donationRepository;
     private readonly IDonationImageRepository _imageRepository;
     private readonly IFileStorageService _fileStorageService;
@@ -26,6 +29,8 @@ public sealed class DonationImageService : IDonationImageService
 
     public DonationImageService(
         IDonorRepository donorRepository,
+        IUserRepository userRepository,
+        IRecipientRepository recipientRepository,
         IDonationRepository donationRepository,
         IDonationImageRepository imageRepository,
         IFileStorageService fileStorageService,
@@ -33,6 +38,8 @@ public sealed class DonationImageService : IDonationImageService
         IUnitOfWork unitOfWork)
     {
         _donorRepository = donorRepository;
+        _userRepository = userRepository;
+        _recipientRepository = recipientRepository;
         _donationRepository = donationRepository;
         _imageRepository = imageRepository;
         _fileStorageService = fileStorageService;
@@ -60,7 +67,7 @@ public sealed class DonationImageService : IDonationImageService
         if (sizeBytes <= 0 || sizeBytes > MaxFileSizeBytes)
             throw new ValidationException("Image size must be between 1 byte and 5 MB.");
 
-        var ext = Path.GetExtension(originalFileName);
+        var ext = Path.GetExtension(originalFileName).ToLowerInvariant();
         if (string.IsNullOrWhiteSpace(ext) || !AllowedExtensions.Contains(ext))
             throw new ValidationException("Only .jpg, .jpeg, .png, and .webp image files are allowed.");
         if (!AllowedContentTypes.Contains(contentType))
@@ -88,22 +95,70 @@ public sealed class DonationImageService : IDonationImageService
     }
 
     public async Task<IReadOnlyList<DonationImageDto>> GetByDonationIdAsync(
+        Guid userId,
+        UserRole userRole,
         Guid donationId,
         CancellationToken cancellationToken = default)
     {
+        var donation = await _donationRepository.GetByIdAsync(donationId, cancellationToken)
+            ?? throw new NotFoundException("Donation", donationId);
+        await EnsureCanReadDonationImagesAsync(userId, userRole, donation, cancellationToken);
+
         var images = await _imageRepository.GetByDonationIdAsync(donationId, cancellationToken);
         return images.Select(MapToDto).ToList();
     }
 
     public async Task<DonationImageFileResult> DownloadAsync(
+        Guid userId,
+        UserRole userRole,
         Guid imageId,
         CancellationToken cancellationToken = default)
     {
         var image = await _imageRepository.GetByIdAsync(imageId, cancellationToken)
             ?? throw new NotFoundException("DonationImage", imageId);
+        var donation = await _donationRepository.GetByIdAsync(image.DonationId, cancellationToken)
+            ?? throw new NotFoundException("Donation", image.DonationId);
+        await EnsureCanReadDonationImagesAsync(userId, userRole, donation, cancellationToken);
 
         var stream = await _fileStorageService.OpenReadAsync(image.StoragePath, cancellationToken);
         return new DonationImageFileResult(stream, image.ContentType, image.FileName);
+    }
+
+    private async Task EnsureCanReadDonationImagesAsync(
+        Guid userId,
+        UserRole userRole,
+        Donation donation,
+        CancellationToken cancellationToken)
+    {
+        if (userRole == UserRole.Admin)
+            return;
+
+        if (userRole == UserRole.Donor)
+        {
+            var donor = await _donorRepository.GetByUserIdAsync(userId, cancellationToken);
+            if (donor is not null && donor.DonorId == donation.DonorId)
+                return;
+
+            throw new ForbiddenException("You can only view images for your own donations.");
+        }
+
+        if (userRole == UserRole.RecipientOrganization)
+        {
+            var user = await _userRepository.GetByIdAsync(userId, cancellationToken);
+            var recipient = await _recipientRepository.GetByUserIdAsync(userId, cancellationToken);
+            if (user is null || user.AccountStatus != AccountStatus.Active
+                || recipient is null || recipient.VerificationStatus != VerificationStatus.Approved)
+            {
+                throw new ForbiddenException("Only active, verified recipient organizations can view donation images.");
+            }
+
+            if (donation.Status is DonationStatus.Available or DonationStatus.PartiallyReserved or DonationStatus.FullyReserved or DonationStatus.Completed)
+                return;
+
+            throw new ForbiddenException("Images are not accessible for donations in this status.");
+        }
+
+        throw new ForbiddenException("You do not have permission to view donation images.");
     }
 
     public async Task DeleteAsync(Guid userId, Guid imageId, CancellationToken cancellationToken = default)
@@ -130,9 +185,10 @@ public sealed class DonationImageService : IDonationImageService
         if (read < 4)
             throw new ValidationException("Invalid or empty image file.");
 
-        var isJpeg = ext is ".jpg" or ".jpeg" && header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF;
-        var isPng = ext == ".png" && header[0] == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47;
-        var isWebp = ext == ".webp" && read >= 12 && header[0] == 0x52 && header[1] == 0x49 && header[2] == 0x46 && header[3] == 0x46
+        var normalizedExt = ext.ToLowerInvariant();
+        var isJpeg = normalizedExt is ".jpg" or ".jpeg" && header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF;
+        var isPng = normalizedExt == ".png" && header[0] == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47;
+        var isWebp = normalizedExt == ".webp" && read >= 12 && header[0] == 0x52 && header[1] == 0x49 && header[2] == 0x46 && header[3] == 0x46
                      && header[8] == 0x57 && header[9] == 0x45 && header[10] == 0x42 && header[11] == 0x50;
 
         if (!isJpeg && !isPng && !isWebp)

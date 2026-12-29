@@ -258,7 +258,13 @@ public sealed class PickupService : IPickupService
                 var totalAllocated = await _requestRepository.GetActiveReservedQuantityAsync(donation.DonationId, ct);
                 var uncollected = Math.Max(0m, (donationRequest.ApprovedQuantity ?? 0m) - (donationRequest.ActualQuantity ?? 0m));
 
-                if (totalAllocated >= donation.Quantity)
+                var allRequests = await _requestRepository.GetByDonationIdAsync(donation.DonationId, 0, int.MaxValue, ct);
+                var hasActiveReservations = allRequests.Any(r => r.IsActiveReservation);
+                var completedQuantity = allRequests
+                    .Where(r => r.Status == DonationRequestStatus.Completed)
+                    .Sum(r => r.ActualQuantity ?? r.ApprovedQuantity ?? 0m);
+
+                if (!hasActiveReservations && completedQuantity >= donation.Quantity)
                 {
                     donation.MarkCompleted();
                 }
@@ -283,15 +289,17 @@ public sealed class PickupService : IPickupService
 
             await _unitOfWork.SaveChangesAsync(ct);
 
-            donorUserId = donation.Donor.UserId;
-            recipientUserId = donationRequest.RecipientOrganization.UserId;
+            donorUserId = donation.Donor?.UserId ?? Guid.Empty;
+            recipientUserId = donationRequest.RecipientOrganization?.UserId ?? Guid.Empty;
             foodName = donation.FoodName;
         }, cancellationToken);
 
         if (donationRequest!.Status == DonationRequestStatus.Completed)
         {
-            await _notificationService.SendAsync(new NotificationMessage(donorUserId, NotificationType.HandoverConfirmed, $"Handover completed for '{foodName}' ({donationRequest.ActualQuantity} units)."), cancellationToken);
-            await _notificationService.SendAsync(new NotificationMessage(recipientUserId, NotificationType.HandoverConfirmed, $"Handover completed for '{foodName}' ({donationRequest.ActualQuantity} units)."), cancellationToken);
+            if (donorUserId != Guid.Empty)
+                await _notificationService.SendAsync(new NotificationMessage(donorUserId, NotificationType.HandoverConfirmed, $"Handover completed for '{foodName}' ({donationRequest.ActualQuantity} units)."), cancellationToken);
+            if (recipientUserId != Guid.Empty)
+                await _notificationService.SendAsync(new NotificationMessage(recipientUserId, NotificationType.HandoverConfirmed, $"Handover completed for '{foodName}' ({donationRequest.ActualQuantity} units)."), cancellationToken);
 
             if (_reliabilityScoreService is not null)
                 await _reliabilityScoreService.RecalculateAsync(donationRequest.RecipientId, cancellationToken);

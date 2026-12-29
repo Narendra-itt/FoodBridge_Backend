@@ -65,6 +65,16 @@ public sealed class AuthService : IAuthService
             throw new ConflictException($"An account with email '{normalizedEmail}' already exists.");
 
         var utcNow = _dateTimeProvider.UtcNow;
+        if (_emailOtpRepository is not null)
+        {
+            var verified = await _emailOtpRepository.HasVerifiedOtpAsync(
+                normalizedEmail,
+                "Registration",
+                utcNow.AddMinutes(-30),
+                cancellationToken);
+            if (!verified)
+                throw new ValidationException("Email address must be verified with an OTP before registration.");
+        }
         var userId = Guid.NewGuid();
         var passwordHash = _passwordHasher.Hash(request.Password);
 

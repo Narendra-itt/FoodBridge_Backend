@@ -6,6 +6,7 @@ public interface IWaitlistRepository
 {
     Task<WaitlistEntry?> GetActiveEntryAsync(Guid donationId, Guid recipientId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<WaitlistEntry>> GetWaitingQueueAsync(Guid donationId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<WaitlistEntry>> GetActiveOffersByDonationIdAsync(Guid donationId, DateTimeOffset utcNow, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<WaitlistEntry>> GetByDonationIdAsync(Guid donationId, int skip, int take, CancellationToken cancellationToken = default);
     Task<int> CountByDonationIdAsync(Guid donationId, CancellationToken cancellationToken = default);
     Task<int> GetMaxQueuePositionAsync(Guid donationId, CancellationToken cancellationToken = default);

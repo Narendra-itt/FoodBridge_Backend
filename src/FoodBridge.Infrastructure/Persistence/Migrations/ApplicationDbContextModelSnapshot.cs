@@ -697,6 +697,12 @@ namespace FoodBridge.Infrastructure.Persistence.Migrations
                         .HasPrecision(5, 2)
                         .HasColumnType("decimal(5,2)");
 
+                    b.Property<decimal>("ScoreOffset")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)")
+                        .HasDefaultValue(0m);
+
                     b.Property<decimal>("ServiceRadiusKm")
                         .HasPrecision(8, 2)
                         .HasColumnType("decimal(8,2)");

@@ -1,3 +1,5 @@
+using FoodBridge.Domain.Enums;
+
 namespace FoodBridge.Application.Features.DonationImages;
 
 public interface IFileStorageService
@@ -18,7 +20,17 @@ public interface IDonationImageService
         Stream content,
         CancellationToken cancellationToken = default);
 
-    Task<IReadOnlyList<DonationImageDto>> GetByDonationIdAsync(Guid donationId, CancellationToken cancellationToken = default);
-    Task<DonationImageFileResult> DownloadAsync(Guid imageId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<DonationImageDto>> GetByDonationIdAsync(
+        Guid userId,
+        UserRole userRole,
+        Guid donationId,
+        CancellationToken cancellationToken = default);
+
+    Task<DonationImageFileResult> DownloadAsync(
+        Guid userId,
+        UserRole userRole,
+        Guid imageId,
+        CancellationToken cancellationToken = default);
+
     Task DeleteAsync(Guid userId, Guid imageId, CancellationToken cancellationToken = default);
 }

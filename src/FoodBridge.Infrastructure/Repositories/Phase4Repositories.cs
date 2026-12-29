@@ -31,6 +31,17 @@ public sealed class WaitlistRepository : IWaitlistRepository
             .OrderBy(w => w.QueuePosition)
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<WaitlistEntry>> GetActiveOffersByDonationIdAsync(
+        Guid donationId,
+        DateTimeOffset utcNow,
+        CancellationToken cancellationToken = default) =>
+        await _dbContext.WaitlistEntries
+            .Where(w => w.DonationId == donationId
+                     && w.Status == WaitlistStatus.Offered
+                     && (!w.OfferExpiresAt.HasValue || w.OfferExpiresAt.Value > utcNow))
+            .OrderBy(w => w.QueuePosition)
+            .ToListAsync(cancellationToken);
+
     public async Task<IReadOnlyList<WaitlistEntry>> GetByDonationIdAsync(
         Guid donationId,
         int skip,

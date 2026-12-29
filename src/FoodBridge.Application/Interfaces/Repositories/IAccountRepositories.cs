@@ -50,5 +50,6 @@ public interface ILocationRepository
 public interface IEmailOtpRepository
 {
     Task<EmailOtp?> GetLatestValidAsync(string email, string purpose, DateTimeOffset utcNow, CancellationToken cancellationToken = default);
+    Task<bool> HasVerifiedOtpAsync(string email, string purpose, DateTimeOffset sinceUtc, CancellationToken cancellationToken = default);
     Task AddAsync(EmailOtp otp, CancellationToken cancellationToken = default);
 }

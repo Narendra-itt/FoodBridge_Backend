@@ -192,6 +192,17 @@ public sealed class EmailOtpRepository : IEmailOtpRepository
             .FirstOrDefaultAsync(cancellationToken);
     }
 
+    public Task<bool> HasVerifiedOtpAsync(
+        string email,
+        string purpose,
+        DateTimeOffset sinceUtc,
+        CancellationToken cancellationToken = default)
+    {
+        var normalized = email.Trim().ToLowerInvariant();
+        return _dbContext.EmailOtps
+            .AnyAsync(o => o.Email == normalized && o.Purpose == purpose && o.IsUsed && o.CreatedAt >= sinceUtc, cancellationToken);
+    }
+
     public Task AddAsync(EmailOtp otp, CancellationToken cancellationToken = default) =>
         _dbContext.EmailOtps.AddAsync(otp, cancellationToken).AsTask();
 }

@@ -71,18 +71,14 @@ public sealed class DonationService : IDonationService
 
         if (!request.AcknowledgeDuplicate)
         {
-            var existing = await _donationRepository.GetByDonorIdAsync(donor.DonorId, 0, int.MaxValue, cancellationToken);
-            var startUtc = request.PickupStart.ToUniversalTime();
-            var deadlineUtc = request.PickupDeadline.ToUniversalTime();
-            var duplicate = existing.FirstOrDefault(d =>
-                d.Status is DonationStatus.Draft or DonationStatus.Available or DonationStatus.PartiallyReserved or DonationStatus.FullyReserved or DonationStatus.Paused
-                && d.LocationId == request.LocationId
-                && string.Equals(d.FoodName, request.FoodName.Trim(), StringComparison.OrdinalIgnoreCase)
-                && d.PickupStart < deadlineUtc
-                && d.PickupDeadline > startUtc);
-
-            if (duplicate is not null)
-                throw new ConflictException($"DUPLICATE_LISTING_WARNING: A similar active listing ('{duplicate.FoodName}') already exists for this location and pickup window. Acknowledge to create anyway.");
+            await EnsureNoDuplicateListingAsync(
+                donor.DonorId,
+                excludeDonationId: null,
+                request.LocationId,
+                request.FoodName,
+                request.PickupStart.ToUniversalTime(),
+                request.PickupDeadline.ToUniversalTime(),
+                cancellationToken);
         }
 
         var donation = new Donation(
@@ -129,18 +125,14 @@ public sealed class DonationService : IDonationService
 
         if (!request.AcknowledgeDuplicate)
         {
-            var existing = await _donationRepository.GetByDonorIdAsync(donor.DonorId, 0, int.MaxValue, cancellationToken);
-            var startUtc = request.PickupStart.ToUniversalTime();
-            var deadlineUtc = request.PickupDeadline.ToUniversalTime();
-            var duplicate = existing.FirstOrDefault(d =>
-                d.Status is DonationStatus.Draft or DonationStatus.Available or DonationStatus.PartiallyReserved or DonationStatus.FullyReserved or DonationStatus.Paused
-                && d.LocationId == request.LocationId
-                && string.Equals(d.FoodName, request.FoodName.Trim(), StringComparison.OrdinalIgnoreCase)
-                && d.PickupStart < deadlineUtc
-                && d.PickupDeadline > startUtc);
-
-            if (duplicate is not null)
-                throw new ConflictException($"DUPLICATE_LISTING_WARNING: A similar active listing ('{duplicate.FoodName}') already exists for this location and pickup window. Acknowledge to create anyway.");
+            await EnsureNoDuplicateListingAsync(
+                donor.DonorId,
+                excludeDonationId: null,
+                request.LocationId,
+                request.FoodName,
+                request.PickupStart.ToUniversalTime(),
+                request.PickupDeadline.ToUniversalTime(),
+                cancellationToken);
         }
 
         var reserved = await _requestRepository.GetActiveReservedQuantityAsync(donationId, cancellationToken);
@@ -631,6 +623,28 @@ public sealed class DonationService : IDonationService
         var paged = ordered.Skip((page - 1) * size).Take(size).ToList();
 
         return new PagedResult<NearbyRecipientDto>(paged, ordered.Count, page, size);
+    }
+
+    private async Task EnsureNoDuplicateListingAsync(
+        Guid donorId,
+        Guid? excludeDonationId,
+        Guid locationId,
+        string foodName,
+        DateTimeOffset startUtc,
+        DateTimeOffset deadlineUtc,
+        CancellationToken cancellationToken)
+    {
+        var existing = await _donationRepository.GetByDonorIdAsync(donorId, 0, int.MaxValue, cancellationToken);
+        var duplicate = existing.FirstOrDefault(d =>
+            (!excludeDonationId.HasValue || d.DonationId != excludeDonationId.Value)
+            && d.Status is DonationStatus.Draft or DonationStatus.Available or DonationStatus.PartiallyReserved or DonationStatus.FullyReserved or DonationStatus.Paused
+            && d.LocationId == locationId
+            && string.Equals(d.FoodName, foodName.Trim(), StringComparison.OrdinalIgnoreCase)
+            && d.PickupStart < deadlineUtc
+            && d.PickupDeadline > startUtc);
+
+        if (duplicate is not null)
+            throw new ConflictException($"DUPLICATE_LISTING_WARNING: A similar active listing ('{duplicate.FoodName}') already exists for this location and pickup window. Acknowledge to create anyway.");
     }
 
     private async Task<Donor> GetVerifiedActiveDonorAsync(Guid userId, CancellationToken cancellationToken)

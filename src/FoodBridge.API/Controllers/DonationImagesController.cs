@@ -46,14 +46,14 @@ public sealed class DonationImagesController : ApiControllerBase
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<DonationImageDto>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetForDonation(Guid donationId, CancellationToken cancellationToken)
     {
-        var result = await _imageService.GetByDonationIdAsync(donationId, cancellationToken);
+        var result = await _imageService.GetByDonationIdAsync(CurrentUserId, CurrentUserRole, donationId, cancellationToken);
         return Ok(ApiResponse<IReadOnlyList<DonationImageDto>>.Ok(result));
     }
 
     [HttpGet("api/donations/images/{imageId:guid}")]
     public async Task<IActionResult> Download(Guid imageId, CancellationToken cancellationToken)
     {
-        var file = await _imageService.DownloadAsync(imageId, cancellationToken);
+        var file = await _imageService.DownloadAsync(CurrentUserId, CurrentUserRole, imageId, cancellationToken);
         return File(file.Content, file.ContentType, file.FileName);
     }
 
