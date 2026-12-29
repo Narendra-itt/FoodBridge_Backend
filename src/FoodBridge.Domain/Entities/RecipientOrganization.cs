@@ -57,6 +57,7 @@ public class RecipientOrganization
     public VerificationStatus VerificationStatus { get; private set; }
     public string? RejectionReason { get; private set; }
     public decimal? ReliabilityScore { get; private set; }
+    public decimal ScoreOffset { get; private set; }
 
     public User User { get; private set; } = null!;
     public IReadOnlyCollection<DonationRequest> DonationRequests => _donationRequests.AsReadOnly();
@@ -95,5 +96,18 @@ public class RecipientOrganization
 
         VerificationStatus = VerificationStatus.Rejected;
         RejectionReason = reason.Trim();
+    }
+
+    public void UpdateReliabilityScore(decimal score)
+    {
+        if (score < 0m || score > 100m)
+            throw new ArgumentOutOfRangeException(nameof(score), "Reliability score must be between 0 and 100.");
+
+        ReliabilityScore = Math.Round(score, 2, MidpointRounding.AwayFromZero);
+    }
+
+    public void SetScoreOffset(decimal offset)
+    {
+        ScoreOffset = Math.Round(offset, 2, MidpointRounding.AwayFromZero);
     }
 }

@@ -48,6 +48,10 @@ public sealed class RecipientOrganizationConfiguration : IEntityTypeConfiguratio
         builder.Property(r => r.ReliabilityScore)
             .HasPrecision(5, 2);
 
+        builder.Property(r => r.ScoreOffset)
+            .HasPrecision(5, 2)
+            .HasDefaultValue(0m);
+
         builder.HasOne(r => r.User)
             .WithOne(u => u.RecipientOrganization)
             .HasForeignKey<RecipientOrganization>(r => r.UserId)

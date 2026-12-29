@@ -24,6 +24,13 @@ public class ApplicationDbContext : DbContext
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<FoodSafetyPolicy> FoodSafetyPolicies => Set<FoodSafetyPolicy>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<WaitlistEntry> WaitlistEntries => Set<WaitlistEntry>();
+    public DbSet<MatchingConfiguration> MatchingConfigurations => Set<MatchingConfiguration>();
+    public DbSet<DonationImage> DonationImages => Set<DonationImage>();
+    public DbSet<Complaint> Complaints => Set<Complaint>();
+    public DbSet<Feedback> Feedbacks => Set<Feedback>();
+    public DbSet<EmailOtp> EmailOtps => Set<EmailOtp>();
+    public DbSet<ReliabilityAppeal> ReliabilityAppeals => Set<ReliabilityAppeal>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

@@ -1,5 +1,7 @@
 using FoodBridge.Application.Common;
 using FoodBridge.Application.Exceptions;
+using FoodBridge.Application.Features.Reliability;
+using FoodBridge.Application.Features.Waitlists;
 using FoodBridge.Application.Interfaces;
 using FoodBridge.Application.Interfaces.Repositories;
 using FoodBridge.Domain.Entities;
@@ -19,6 +21,9 @@ public sealed class DonationRequestService : IDonationRequestService
     private readonly IAuditService _auditService;
     private readonly IDateTimeProvider _dateTimeProvider;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IWaitlistService? _waitlistService;
+    private readonly IReliabilityScoreService? _reliabilityScoreService;
+    private readonly IWaitlistRepository? _waitlistRepository;
 
     public DonationRequestService(
         IUserRepository userRepository,
@@ -30,7 +35,10 @@ public sealed class DonationRequestService : IDonationRequestService
         INotificationService notificationService,
         IAuditService auditService,
         IDateTimeProvider dateTimeProvider,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IWaitlistService? waitlistService = null,
+        IReliabilityScoreService? reliabilityScoreService = null,
+        IWaitlistRepository? waitlistRepository = null)
     {
         _userRepository = userRepository;
         _donorRepository = donorRepository;
@@ -42,6 +50,9 @@ public sealed class DonationRequestService : IDonationRequestService
         _auditService = auditService;
         _dateTimeProvider = dateTimeProvider;
         _unitOfWork = unitOfWork;
+        _waitlistService = waitlistService;
+        _reliabilityScoreService = reliabilityScoreService;
+        _waitlistRepository = waitlistRepository;
     }
 
     public async Task<DonationRequestDto> SubmitAsync(
@@ -67,6 +78,23 @@ public sealed class DonationRequestService : IDonationRequestService
         var remaining = donation.Quantity - reserved;
         if (request.RequestedQuantity > remaining)
             throw new ValidationException($"Requested quantity ({request.RequestedQuantity}) exceeds remaining available quantity ({remaining}).");
+
+        if (_waitlistRepository is not null)
+        {
+            var activeOffers = await _waitlistRepository.GetActiveOffersByDonationIdAsync(donationId, utcNow, cancellationToken);
+            var myOffer = activeOffers.FirstOrDefault(o => o.RecipientId == recipient.RecipientId);
+            if (myOffer is not null)
+            {
+                myOffer.MarkAccepted();
+            }
+            else if (activeOffers.Count > 0)
+            {
+                var heldQuantity = activeOffers.Sum(o => Math.Min(o.RequestedQuantity, remaining));
+                var unheldRemaining = Math.Max(0m, remaining - heldQuantity);
+                if (request.RequestedQuantity > unheldRemaining)
+                    throw new ConflictException("Remaining quantity is currently reserved for a waitlisted organization's active offer window.");
+            }
+        }
 
         var donationRequest = new DonationRequest(
             Guid.NewGuid(),
@@ -284,6 +312,47 @@ public sealed class DonationRequestService : IDonationRequestService
         return MapToDto(donationRequest!, recipientName);
     }
 
+    public async Task<DonationRequestDto> ConfirmAdjustmentAsync(
+        Guid userId,
+        Guid requestId,
+        CancellationToken cancellationToken = default)
+    {
+        var recipient = await GetVerifiedActiveRecipientAsync(userId, cancellationToken);
+        var donationRequest = await _requestRepository.GetByIdWithDetailsAsync(requestId, cancellationToken)
+            ?? throw new NotFoundException("DonationRequest", requestId);
+
+        if (donationRequest.RecipientId != recipient.RecipientId)
+            throw new ForbiddenException("You do not own this donation request.");
+
+        var before = new { donationRequest.RequiresRecipientConfirmation, donationRequest.Status };
+        try
+        {
+            donationRequest.ConfirmAdjustment();
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new ConflictException(ex.Message, ex);
+        }
+
+        await _auditService.LogAsync(
+            userId,
+            "DonationRequest",
+            donationRequest.RequestId,
+            "AdjustmentConfirmed",
+            before,
+            new { donationRequest.RequiresRecipientConfirmation, donationRequest.Status },
+            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        await _notificationService.SendAsync(new NotificationMessage(
+            donationRequest.Donation.Donor.UserId,
+            NotificationType.RequestAccepted,
+            $"{recipient.OrganizationName} confirmed the adjusted quantity ({donationRequest.ApprovedQuantity} units) for '{donationRequest.Donation.FoodName}'."),
+            cancellationToken);
+
+        return MapToDto(donationRequest, recipient.OrganizationName);
+    }
+
     public async Task<DonationRequestDto> DeclineAsync(
         Guid userId,
         Guid requestId,
@@ -388,6 +457,12 @@ public sealed class DonationRequestService : IDonationRequestService
             $"{recipient.OrganizationName} cancelled their request for '{foodName}'."),
             cancellationToken);
 
+        if (releasedQuantity > 0 && _waitlistService is not null)
+            await _waitlistService.NotifyNextEligibleAsync(donationId, releasedQuantity, cancellationToken);
+
+        if (releasedQuantity > 0 && _reliabilityScoreService is not null)
+            await _reliabilityScoreService.RecalculateAsync(recipient.RecipientId, cancellationToken);
+
         return MapToDto(donationRequest!, recipient.OrganizationName);
     }
 
@@ -412,8 +487,31 @@ public sealed class DonationRequestService : IDonationRequestService
         return recipient;
     }
 
-    private static DonationRequestDto MapToDto(DonationRequest request, string recipientName) =>
-        new(
+    private static DonationRequestDto MapToDto(DonationRequest request, string recipientName)
+    {
+        var revealContact = request.IsActiveReservation || request.Status == DonationRequestStatus.Completed;
+        PartyContactDto? donorContact = null;
+        PartyContactDto? recipientContact = null;
+
+        if (revealContact)
+        {
+            if (request.Donation?.Donor?.User is not null)
+            {
+                donorContact = new PartyContactDto(
+                    request.Donation.Donor.BusinessName,
+                    request.Donation.Donor.User.Email,
+                    request.Donation.Location?.Address);
+            }
+
+            if (request.RecipientOrganization?.User is not null)
+            {
+                recipientContact = new PartyContactDto(
+                    request.RecipientOrganization.OrganizationName,
+                    request.RecipientOrganization.User.Email);
+            }
+        }
+
+        return new DonationRequestDto(
             request.RequestId,
             request.DonationId,
             request.RecipientId,
@@ -424,5 +522,9 @@ public sealed class DonationRequestService : IDonationRequestService
             request.Status,
             request.ExpectedArrivalAt,
             request.CreatedAt,
-            request.DecisionReason);
+            request.DecisionReason,
+            request.RequiresRecipientConfirmation,
+            donorContact,
+            recipientContact);
+    }
 }

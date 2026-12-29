@@ -1,6 +1,9 @@
+using FoodBridge.Application.Features.Waitlists;
 using FoodBridge.Application.Interfaces;
 using FoodBridge.Application.Interfaces.Repositories;
 using FoodBridge.Domain.Enums;
+using FoodBridge.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -53,16 +56,61 @@ public sealed class ExpiryAndReminderBackgroundService : BackgroundService
         var dateTimeProvider = scope.ServiceProvider.GetRequiredService<IDateTimeProvider>();
         var donationRepo = scope.ServiceProvider.GetRequiredService<IDonationRepository>();
         var requestRepo = scope.ServiceProvider.GetRequiredService<IDonationRequestRepository>();
+        var waitlistRepo = scope.ServiceProvider.GetRequiredService<IWaitlistRepository>();
         var notificationRepo = scope.ServiceProvider.GetRequiredService<INotificationRepository>();
         var notificationService = scope.ServiceProvider.GetRequiredService<INotificationService>();
         var auditService = scope.ServiceProvider.GetRequiredService<IAuditService>();
         var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var waitlistService = scope.ServiceProvider.GetService<IWaitlistService>();
 
         var utcNow = dateTimeProvider.UtcNow;
 
         await ExpirePendingRequestsAsync(utcNow, requestRepo, notificationService, unitOfWork, cancellationToken);
-        await ExpireDonationsAsync(utcNow, donationRepo, requestRepo, notificationService, auditService, unitOfWork, cancellationToken);
+        await ExpireDonationsAsync(utcNow, donationRepo, requestRepo, waitlistRepo, notificationService, auditService, unitOfWork, cancellationToken);
+        await ExpireWaitlistOffersAsync(utcNow, dbContext, requestRepo, waitlistService, unitOfWork, cancellationToken);
         await SendPickupRemindersAsync(utcNow, requestRepo, notificationRepo, notificationService, cancellationToken);
+    }
+
+    private static async Task ExpireWaitlistOffersAsync(
+        DateTimeOffset utcNow,
+        ApplicationDbContext dbContext,
+        IDonationRequestRepository requestRepo,
+        IWaitlistService? waitlistService,
+        IUnitOfWork unitOfWork,
+        CancellationToken cancellationToken)
+    {
+        var expiredOffers = await dbContext.WaitlistEntries
+            .Include(w => w.Donation)
+            .Where(w => w.Status == WaitlistStatus.Offered
+                     && w.OfferExpiresAt.HasValue
+                     && w.OfferExpiresAt.Value <= utcNow)
+            .ToListAsync(cancellationToken);
+
+        if (expiredOffers.Count == 0)
+            return;
+
+        foreach (var offer in expiredOffers)
+            offer.MarkExpired();
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        if (waitlistService is null)
+            return;
+
+        var eligibleDonations = expiredOffers
+            .Select(o => o.Donation)
+            .DistinctBy(d => d.DonationId)
+            .Where(d => d.Status is DonationStatus.Available or DonationStatus.PartiallyReserved
+                     && utcNow < d.EffectiveExpiry);
+
+        foreach (var donation in eligibleDonations)
+        {
+            var reserved = await requestRepo.GetActiveReservedQuantityAsync(donation.DonationId, cancellationToken);
+            var remaining = donation.Quantity - reserved;
+            if (remaining > 0m)
+                await waitlistService.NotifyNextEligibleAsync(donation.DonationId, remaining, cancellationToken);
+        }
     }
 
     private static async Task ExpirePendingRequestsAsync(
@@ -95,14 +143,19 @@ public sealed class ExpiryAndReminderBackgroundService : BackgroundService
         DateTimeOffset utcNow,
         IDonationRepository donationRepo,
         IDonationRequestRepository requestRepo,
+        IWaitlistRepository waitlistRepo,
         INotificationService notificationService,
         IAuditService auditService,
         IUnitOfWork unitOfWork,
         CancellationToken cancellationToken)
     {
         var expirable = await donationRepo.GetExpirableAsync(utcNow, cancellationToken);
-        if (expirable.Count == 0)
+        var expiredWaitlistEntries = await waitlistRepo.GetActiveForExpiredDonationsAsync(utcNow, cancellationToken);
+        if (expirable.Count == 0 && expiredWaitlistEntries.Count == 0)
             return;
+
+        foreach (var waitlistEntry in expiredWaitlistEntries)
+            waitlistEntry.MarkExpired();
 
         var donorNotifications = new List<(Guid UserId, string FoodName)>();
 

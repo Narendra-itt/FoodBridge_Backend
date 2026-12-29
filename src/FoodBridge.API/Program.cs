@@ -1,4 +1,5 @@
 using FoodBridge.API.Extensions;
+using FoodBridge.API.Hubs;
 using FoodBridge.API.Middleware;
 using FoodBridge.Infrastructure;
 using FoodBridge.Infrastructure.Persistence;
@@ -51,6 +52,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHub<NotificationHub>("/hubs/notifications");
 app.MapGet("/health", async (ApplicationDbContext dbContext, CancellationToken cancellationToken) =>
 {
     var dbHealthy = await dbContext.Database.CanConnectAsync(cancellationToken);

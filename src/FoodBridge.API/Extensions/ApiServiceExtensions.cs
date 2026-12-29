@@ -1,15 +1,21 @@
 using System.Text;
 using System.Threading.RateLimiting;
+using FoodBridge.API.Hubs;
 using FoodBridge.Application.Features.Admin;
 using FoodBridge.Application.Features.Authentication;
+using FoodBridge.Application.Features.Complaints;
+using FoodBridge.Application.Features.DonationImages;
 using FoodBridge.Application.Features.DonationRequests;
 using FoodBridge.Application.Features.Donations;
 using FoodBridge.Application.Features.Donors;
+using FoodBridge.Application.Features.Feedback;
+using FoodBridge.Application.Features.Matching;
 using FoodBridge.Application.Features.Notifications;
 using FoodBridge.Application.Features.Pickups;
 using FoodBridge.Application.Features.Recipients;
 using FoodBridge.Application.Features.Reports;
 using FoodBridge.Application.Features.Users;
+using FoodBridge.Application.Features.Waitlists;
 using FoodBridge.Application.Interfaces;
 using FoodBridge.Infrastructure.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -38,6 +44,15 @@ public static class ApiServiceExtensions
         services.AddScoped<IPickupService, PickupService>();
         services.AddScoped<INotificationQueryService, NotificationQueryService>();
         services.AddScoped<IReportService, ReportService>();
+        services.AddScoped<IComplaintService, ComplaintService>();
+        services.AddScoped<IFeedbackService, FeedbackService>();
+        services.AddScoped<IMatchingService, MatchingService>();
+        services.AddScoped<IWaitlistService, WaitlistService>();
+        services.AddScoped<IDonationImageService, DonationImageService>();
+        services.AddScoped<IRealTimeNotificationDispatcher, SignalRNotificationDispatcher>();
+        services.AddHttpClient<IEmailService, FoodBridge.Infrastructure.Notifications.BrevoEmailService>();
+
+        services.AddSignalR();
 
         services.AddRateLimiter(options =>
         {

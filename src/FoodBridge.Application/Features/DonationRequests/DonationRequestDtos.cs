@@ -15,6 +15,11 @@ public sealed record AdjustDonationRequestDto(
 public sealed record DeclineDonationRequestDto(
     string? Reason = null);
 
+public sealed record PartyContactDto(
+    string Name,
+    string Email,
+    string? Address = null);
+
 public sealed record DonationRequestDto(
     Guid RequestId,
     Guid DonationId,
@@ -26,4 +31,7 @@ public sealed record DonationRequestDto(
     DonationRequestStatus Status,
     DateTimeOffset? ExpectedArrivalAt,
     DateTimeOffset CreatedAt,
-    string? DecisionReason);
+    string? DecisionReason,
+    bool RequiresRecipientConfirmation = false,
+    PartyContactDto? DonorContact = null,
+    PartyContactDto? RecipientContact = null);

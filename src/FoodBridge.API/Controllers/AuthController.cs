@@ -54,4 +54,22 @@ public sealed class AuthController : ApiControllerBase
         await _authService.LogoutAsync(CurrentUserId, request, cancellationToken);
         return Ok(ApiResponse<object?>.Ok(null, "Logged out successfully."));
     }
+
+    [HttpPost("send-otp")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(ApiResponse<SendOtpResponse>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> SendOtp([FromBody] SendOtpRequest request, CancellationToken cancellationToken)
+    {
+        var result = await _authService.SendOtpAsync(request, cancellationToken);
+        return Ok(ApiResponse<SendOtpResponse>.Ok(result, "OTP generated."));
+    }
+
+    [HttpPost("verify-otp")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(ApiResponse<VerifyOtpResponse>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> VerifyOtp([FromBody] VerifyOtpRequest request, CancellationToken cancellationToken)
+    {
+        var result = await _authService.VerifyOtpAsync(request, cancellationToken);
+        return Ok(ApiResponse<VerifyOtpResponse>.Ok(result));
+    }
 }

@@ -95,6 +95,36 @@ public sealed class DonationRepository : IDonationRepository
         return await query.OrderByDescending(d => d.PreparedAt).ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Donation>> GetAllAsync(
+        DonationStatus? status,
+        int skip,
+        int take,
+        CancellationToken cancellationToken = default)
+    {
+        var query = _dbContext.Donations
+            .AsNoTracking()
+            .Include(d => d.Donor)
+            .Include(d => d.Location)
+            .AsQueryable();
+
+        if (status.HasValue)
+            query = query.Where(d => d.Status == status.Value);
+
+        return await query
+            .OrderByDescending(d => d.PreparedAt)
+            .Skip(skip)
+            .Take(take)
+            .ToListAsync(cancellationToken);
+    }
+
+    public Task<int> CountAllAsync(DonationStatus? status, CancellationToken cancellationToken = default)
+    {
+        var query = _dbContext.Donations.AsQueryable();
+        if (status.HasValue)
+            query = query.Where(d => d.Status == status.Value);
+        return query.CountAsync(cancellationToken);
+    }
+
     public Task AddAsync(Donation donation, CancellationToken cancellationToken = default) =>
         _dbContext.Donations.AddAsync(donation, cancellationToken).AsTask();
 
@@ -112,20 +142,26 @@ public sealed class DonationRequestRepository : IDonationRequestRepository
 
     public Task<DonationRequest?> GetByIdWithDetailsAsync(Guid requestId, CancellationToken cancellationToken = default) =>
         _dbContext.DonationRequests
-            .Include(r => r.Donation).ThenInclude(d => d.Donor)
-            .Include(r => r.RecipientOrganization)
+            .Include(r => r.Donation).ThenInclude(d => d.Donor).ThenInclude(dn => dn.User)
+            .Include(r => r.Donation).ThenInclude(d => d.Location)
+            .Include(r => r.RecipientOrganization).ThenInclude(ro => ro.User)
             .FirstOrDefaultAsync(r => r.RequestId == requestId, cancellationToken);
 
     public async Task<decimal> GetActiveReservedQuantityAsync(Guid donationId, CancellationToken cancellationToken = default)
     {
-        var reserved = await _dbContext.DonationRequests
+        var activeReserved = await _dbContext.DonationRequests
             .Where(r => r.DonationId == donationId
                      && (r.Status == DonationRequestStatus.Accepted
                       || r.Status == DonationRequestStatus.PartiallyAccepted
                       || r.Status == DonationRequestStatus.AwaitingPickup))
             .SumAsync(r => r.ApprovedQuantity ?? 0m, cancellationToken);
 
-        return reserved;
+        var completedConsumed = await _dbContext.DonationRequests
+            .Where(r => r.DonationId == donationId
+                     && r.Status == DonationRequestStatus.Completed)
+            .SumAsync(r => r.ActualQuantity ?? r.ApprovedQuantity ?? 0m, cancellationToken);
+
+        return activeReserved + completedConsumed;
     }
 
     public async Task<IReadOnlyList<DonationRequest>> GetByDonationIdAsync(
@@ -134,7 +170,9 @@ public sealed class DonationRequestRepository : IDonationRequestRepository
         int take,
         CancellationToken cancellationToken = default) =>
         await _dbContext.DonationRequests
-            .Include(r => r.RecipientOrganization)
+            .Include(r => r.Donation).ThenInclude(d => d.Donor).ThenInclude(dn => dn.User)
+            .Include(r => r.Donation).ThenInclude(d => d.Location)
+            .Include(r => r.RecipientOrganization).ThenInclude(ro => ro.User)
             .Where(r => r.DonationId == donationId)
             .OrderByDescending(r => r.CreatedAt)
             .Skip(skip)
@@ -150,7 +188,9 @@ public sealed class DonationRequestRepository : IDonationRequestRepository
         int take,
         CancellationToken cancellationToken = default) =>
         await _dbContext.DonationRequests
-            .Include(r => r.Donation)
+            .Include(r => r.Donation).ThenInclude(d => d.Donor).ThenInclude(dn => dn.User)
+            .Include(r => r.Donation).ThenInclude(d => d.Location)
+            .Include(r => r.RecipientOrganization).ThenInclude(ro => ro.User)
             .Where(r => r.RecipientId == recipientId)
             .OrderByDescending(r => r.CreatedAt)
             .Skip(skip)
@@ -287,6 +327,15 @@ public sealed class FoodSafetyPolicyRepository : IFoodSafetyPolicyRepository
             .OrderByDescending(p => p.EffectiveFrom)
             .FirstOrDefaultAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<FoodSafetyPolicy>> GetAllAsync(CancellationToken cancellationToken = default) =>
+        await _dbContext.FoodSafetyPolicies
+            .OrderBy(p => p.FoodCategory)
+            .ThenByDescending(p => p.EffectiveFrom)
+            .ToListAsync(cancellationToken);
+
+    public Task<FoodSafetyPolicy?> GetByIdAsync(Guid policyId, CancellationToken cancellationToken = default) =>
+        _dbContext.FoodSafetyPolicies.FirstOrDefaultAsync(p => p.PolicyId == policyId, cancellationToken);
+
     public Task AddAsync(FoodSafetyPolicy policy, CancellationToken cancellationToken = default) =>
         _dbContext.FoodSafetyPolicies.AddAsync(policy, cancellationToken).AsTask();
 }
@@ -299,4 +348,125 @@ public sealed class AuditLogRepository : IAuditLogRepository
 
     public Task AddAsync(AuditLog auditLog, CancellationToken cancellationToken = default) =>
         _dbContext.AuditLogs.AddAsync(auditLog, cancellationToken).AsTask();
+
+    public async Task<IReadOnlyList<AuditLog>> GetPagedAsync(
+        string? entityType,
+        Guid? actorUserId,
+        int skip,
+        int take,
+        CancellationToken cancellationToken = default)
+    {
+        var query = _dbContext.AuditLogs.AsNoTracking().AsQueryable();
+        if (!string.IsNullOrWhiteSpace(entityType))
+            query = query.Where(a => a.EntityType == entityType);
+        if (actorUserId.HasValue)
+            query = query.Where(a => a.ActorUserId == actorUserId.Value);
+
+        return await query
+            .OrderByDescending(a => a.CreatedAt)
+            .Skip(skip)
+            .Take(take)
+            .ToListAsync(cancellationToken);
+    }
+
+    public Task<int> CountAsync(
+        string? entityType,
+        Guid? actorUserId,
+        CancellationToken cancellationToken = default)
+    {
+        var query = _dbContext.AuditLogs.AsQueryable();
+        if (!string.IsNullOrWhiteSpace(entityType))
+            query = query.Where(a => a.EntityType == entityType);
+        if (actorUserId.HasValue)
+            query = query.Where(a => a.ActorUserId == actorUserId.Value);
+        return query.CountAsync(cancellationToken);
+    }
+}
+
+public sealed class ComplaintRepository : IComplaintRepository
+{
+    private readonly ApplicationDbContext _dbContext;
+
+    public ComplaintRepository(ApplicationDbContext dbContext) => _dbContext = dbContext;
+
+    public Task<Complaint?> GetByIdWithDetailsAsync(Guid complaintId, CancellationToken cancellationToken = default) =>
+        _dbContext.Complaints
+            .Include(c => c.RaisedByUser)
+            .Include(c => c.Request).ThenInclude(r => r.Donation)
+            .FirstOrDefaultAsync(c => c.ComplaintId == complaintId, cancellationToken);
+
+    public async Task<IReadOnlyList<Complaint>> GetByUserIdAsync(
+        Guid userId,
+        int skip,
+        int take,
+        CancellationToken cancellationToken = default) =>
+        await _dbContext.Complaints
+            .AsNoTracking()
+            .Include(c => c.RaisedByUser)
+            .Where(c => c.RaisedByUserId == userId)
+            .OrderByDescending(c => c.CreatedAt)
+            .Skip(skip)
+            .Take(take)
+            .ToListAsync(cancellationToken);
+
+    public Task<int> CountByUserIdAsync(Guid userId, CancellationToken cancellationToken = default) =>
+        _dbContext.Complaints.CountAsync(c => c.RaisedByUserId == userId, cancellationToken);
+
+    public async Task<IReadOnlyList<Complaint>> GetAllAsync(
+        ComplaintStatus? status,
+        int skip,
+        int take,
+        CancellationToken cancellationToken = default)
+    {
+        var query = _dbContext.Complaints
+            .AsNoTracking()
+            .Include(c => c.RaisedByUser)
+            .AsQueryable();
+
+        if (status.HasValue)
+            query = query.Where(c => c.Status == status.Value);
+
+        return await query
+            .OrderByDescending(c => c.CreatedAt)
+            .Skip(skip)
+            .Take(take)
+            .ToListAsync(cancellationToken);
+    }
+
+    public Task<int> CountAllAsync(ComplaintStatus? status, CancellationToken cancellationToken = default)
+    {
+        var query = _dbContext.Complaints.AsQueryable();
+        if (status.HasValue)
+            query = query.Where(c => c.Status == status.Value);
+        return query.CountAsync(cancellationToken);
+    }
+
+    public Task AddAsync(Complaint complaint, CancellationToken cancellationToken = default) =>
+        _dbContext.Complaints.AddAsync(complaint, cancellationToken).AsTask();
+}
+
+public sealed class FeedbackRepository : IFeedbackRepository
+{
+    private readonly ApplicationDbContext _dbContext;
+
+    public FeedbackRepository(ApplicationDbContext dbContext) => _dbContext = dbContext;
+
+    public Task<bool> ExistsForRequestAndReviewerAsync(
+        Guid requestId,
+        Guid reviewerUserId,
+        CancellationToken cancellationToken = default) =>
+        _dbContext.Feedbacks.AnyAsync(
+            f => f.RequestId == requestId && f.ReviewerUserId == reviewerUserId,
+            cancellationToken);
+
+    public async Task<IReadOnlyList<Feedback>> GetByRequestIdAsync(Guid requestId, CancellationToken cancellationToken = default) =>
+        await _dbContext.Feedbacks
+            .AsNoTracking()
+            .Include(f => f.ReviewerUser)
+            .Where(f => f.RequestId == requestId)
+            .OrderByDescending(f => f.CreatedAt)
+            .ToListAsync(cancellationToken);
+
+    public Task AddAsync(Feedback feedback, CancellationToken cancellationToken = default) =>
+        _dbContext.Feedbacks.AddAsync(feedback, cancellationToken).AsTask();
 }

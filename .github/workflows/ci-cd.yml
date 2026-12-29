@@ -1,0 +1,31 @@
+name: FoodBridge CI/CD
+
+on:
+  pull_request:
+    branches: [main, foodbridge_backend]
+  push:
+    branches: [main, foodbridge_backend]
+
+jobs:
+  backend-build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore backend
+        run: dotnet restore FoodBridge.slnx
+      - name: Build backend
+        run: dotnet build FoodBridge.slnx --configuration Release --no-restore
+      - name: Run backend unit tests
+        run: dotnet test tests/FoodBridge.UnitTests/FoodBridge.UnitTests.csproj --configuration Release --no-build
+
+  docker-build:
+    needs: backend-build-test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build API Docker image
+        run: docker build -t foodbridge-api:${{ github.sha }} .

@@ -66,6 +66,59 @@ namespace FoodBridge.Infrastructure.Persistence.Migrations
                     b.ToTable("AuditLogs", (string)null);
                 });
 
+            modelBuilder.Entity("FoodBridge.Domain.Entities.Complaint", b =>
+                {
+                    b.Property<Guid>("ComplaintId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<Guid>("RaisedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Resolution")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("ResolvedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("ComplaintId");
+
+                    b.HasIndex("RaisedByUserId")
+                        .HasDatabaseName("IX_Complaints_RaisedByUserId");
+
+                    b.HasIndex("RequestId");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("IX_Complaints_Status");
+
+                    b.ToTable("Complaints", (string)null);
+                });
+
             modelBuilder.Entity("FoodBridge.Domain.Entities.Donation", b =>
                 {
                     b.Property<Guid>("DonationId")
@@ -76,6 +129,10 @@ namespace FoodBridge.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
 
                     b.Property<string>("DietType")
                         .IsRequired()
@@ -120,6 +177,10 @@ namespace FoodBridge.Infrastructure.Persistence.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
+                    b.Property<string>("StorageNotes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
                     b.Property<string>("Unit")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -143,6 +204,47 @@ namespace FoodBridge.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("FoodBridge.Domain.Entities.DonationImage", b =>
+                {
+                    b.Property<Guid>("ImageId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid>("DonationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StoragePath")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTimeOffset>("UploadedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("ImageId");
+
+                    b.HasIndex("DonationId")
+                        .HasDatabaseName("IX_DonationImages_DonationId");
+
+                    b.ToTable("DonationImages", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_DonationImages_SizeBytes_Positive", "[SizeBytes] > 0");
+                        });
+                });
+
             modelBuilder.Entity("FoodBridge.Domain.Entities.DonationRequest", b =>
                 {
                     b.Property<Guid>("RequestId")
@@ -160,18 +262,39 @@ namespace FoodBridge.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<string>("DecisionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<Guid>("DonationId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTimeOffset?>("DonorConfirmedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<decimal?>("DonorReportedQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
                     b.Property<DateTimeOffset?>("ExpectedArrivalAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("RecipientConfirmedAt")
                         .HasColumnType("datetimeoffset");
 
                     b.Property<Guid>("RecipientId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<decimal?>("RecipientReportedQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
                     b.Property<decimal>("RequestedQuantity")
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
+
+                    b.Property<bool>("RequiresRecipientConfirmation")
+                        .HasColumnType("bit");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -207,6 +330,10 @@ namespace FoodBridge.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<Guid>("UserId")
                         .HasColumnType("uniqueidentifier");
 
@@ -225,6 +352,85 @@ namespace FoodBridge.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("IX_Donors_VerificationStatus");
 
                     b.ToTable("Donors", (string)null);
+                });
+
+            modelBuilder.Entity("FoodBridge.Domain.Entities.EmailOtp", b =>
+                {
+                    b.Property<Guid>("EmailOtpId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CodeHash")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("IsUsed")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("EmailOtpId");
+
+                    b.HasIndex("Email", "Purpose", "CreatedAt")
+                        .HasDatabaseName("IX_EmailOtps_Email_Purpose_CreatedAt");
+
+                    b.ToTable("EmailOtps", (string)null);
+                });
+
+            modelBuilder.Entity("FoodBridge.Domain.Entities.Feedback", b =>
+                {
+                    b.Property<Guid>("FeedbackId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("Rating")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RevieweeUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ReviewerUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("FeedbackId");
+
+                    b.HasIndex("RevieweeUserId");
+
+                    b.HasIndex("ReviewerUserId");
+
+                    b.HasIndex("RequestId", "ReviewerUserId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_Feedbacks_RequestId_ReviewerUserId");
+
+                    b.ToTable("Feedbacks", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Feedbacks_Rating_Range", "[Rating] >= 1 AND [Rating] <= 5");
+                        });
                 });
 
             modelBuilder.Entity("FoodBridge.Domain.Entities.FoodSafetyPolicy", b =>
@@ -255,6 +461,40 @@ namespace FoodBridge.Infrastructure.Persistence.Migrations
                     b.ToTable("FoodSafetyPolicies", null, t =>
                         {
                             t.HasCheckConstraint("CK_FoodSafetyPolicies_MaxHoldingHours_Positive", "[MaxHoldingHours] > 0");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            PolicyId = new Guid("11111111-1111-1111-1111-111111111101"),
+                            EffectiveFrom = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            FoodCategory = "PreparedMeals",
+                            IsActive = true,
+                            MaxHoldingHours = 4
+                        },
+                        new
+                        {
+                            PolicyId = new Guid("11111111-1111-1111-1111-111111111102"),
+                            EffectiveFrom = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            FoodCategory = "BakedGoods",
+                            IsActive = true,
+                            MaxHoldingHours = 24
+                        },
+                        new
+                        {
+                            PolicyId = new Guid("11111111-1111-1111-1111-111111111103"),
+                            EffectiveFrom = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            FoodCategory = "FreshProduce",
+                            IsActive = true,
+                            MaxHoldingHours = 24
+                        },
+                        new
+                        {
+                            PolicyId = new Guid("11111111-1111-1111-1111-111111111104"),
+                            EffectiveFrom = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            FoodCategory = "PackagedDryGoods",
+                            IsActive = true,
+                            MaxHoldingHours = 72
                         });
                 });
 
@@ -295,6 +535,55 @@ namespace FoodBridge.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_Locations_Latitude_Range", "[Latitude] >= -90 AND [Latitude] <= 90");
 
                             t.HasCheckConstraint("CK_Locations_Longitude_Range", "[Longitude] >= -180 AND [Longitude] <= 180");
+                        });
+                });
+
+            modelBuilder.Entity("FoodBridge.Domain.Entities.MatchingConfiguration", b =>
+                {
+                    b.Property<Guid>("ConfigurationId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("CollectionAvailabilityWeight")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DistanceWeight")
+                        .HasColumnType("int");
+
+                    b.Property<int>("FoodPreferenceWeight")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("PickupDeadlineWeight")
+                        .HasColumnType("int");
+
+                    b.Property<int>("QuantityWeight")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ReliabilityWeight")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("ConfigurationId");
+
+                    b.ToTable("MatchingConfigurations", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            ConfigurationId = new Guid("22222222-2222-2222-2222-222222222201"),
+                            CollectionAvailabilityWeight = 20,
+                            DistanceWeight = 25,
+                            FoodPreferenceWeight = 15,
+                            IsActive = true,
+                            PickupDeadlineWeight = 10,
+                            QuantityWeight = 20,
+                            ReliabilityWeight = 10,
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0))
                         });
                 });
 
@@ -341,6 +630,46 @@ namespace FoodBridge.Infrastructure.Persistence.Migrations
                     b.ToTable("Notifications", (string)null);
                 });
 
+            modelBuilder.Entity("FoodBridge.Domain.Entities.Pickup", b =>
+                {
+                    b.Property<Guid>("PickupId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("DiscrepancyNotes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("EvidenceReference")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTimeOffset?>("HandoverAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("NoShowAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("PickupAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("PickupStatus")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("PickupId");
+
+                    b.HasIndex("RequestId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Pickups_RequestId");
+
+                    b.ToTable("Pickups", (string)null);
+                });
+
             modelBuilder.Entity("FoodBridge.Domain.Entities.RecipientOrganization", b =>
                 {
                     b.Property<Guid>("RecipientId")
@@ -350,14 +679,29 @@ namespace FoodBridge.Infrastructure.Persistence.Migrations
                     b.Property<int>("Capacity")
                         .HasColumnType("int");
 
+                    b.Property<string>("CollectionCapability")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<string>("OrganizationName")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<decimal?>("ReliabilityScore")
                         .HasPrecision(5, 2)
                         .HasColumnType("decimal(5,2)");
+
+                    b.Property<decimal>("ScoreOffset")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)")
+                        .HasDefaultValue(0m);
 
                     b.Property<decimal>("ServiceRadiusKm")
                         .HasPrecision(8, 2)
@@ -388,6 +732,88 @@ namespace FoodBridge.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_RecipientOrganizations_ServiceRadiusKm_Positive", "[ServiceRadiusKm] > 0");
                         });
+                });
+
+            modelBuilder.Entity("FoodBridge.Domain.Entities.RefreshToken", b =>
+                {
+                    b.Property<Guid>("RefreshTokenId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("RefreshTokenId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("IX_RefreshTokens_TokenHash");
+
+                    b.HasIndex("UserId", "ExpiresAt")
+                        .HasDatabaseName("IX_RefreshTokens_UserId_ExpiresAt");
+
+                    b.ToTable("RefreshTokens", (string)null);
+                });
+
+            modelBuilder.Entity("FoodBridge.Domain.Entities.ReliabilityAppeal", b =>
+                {
+                    b.Property<Guid>("AppealId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("AdjustedScore")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<string>("AdminNotes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<Guid>("RecipientId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("RequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ReviewedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("ReviewedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.HasKey("AppealId");
+
+                    b.HasIndex("RecipientId", "Status")
+                        .HasDatabaseName("IX_ReliabilityAppeals_RecipientId_Status");
+
+                    b.ToTable("ReliabilityAppeals", (string)null);
                 });
 
             modelBuilder.Entity("FoodBridge.Domain.Entities.User", b =>
@@ -439,6 +865,54 @@ namespace FoodBridge.Infrastructure.Persistence.Migrations
                     b.ToTable("Users", (string)null);
                 });
 
+            modelBuilder.Entity("FoodBridge.Domain.Entities.WaitlistEntry", b =>
+                {
+                    b.Property<Guid>("WaitlistEntryId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("DonationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("OfferExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("QueuePosition")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("RecipientId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("RequestedQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("WaitlistEntryId");
+
+                    b.HasIndex("RecipientId");
+
+                    b.HasIndex("DonationId", "RecipientId", "Status")
+                        .HasDatabaseName("IX_WaitlistEntries_DonationId_RecipientId_Status");
+
+                    b.HasIndex("DonationId", "Status", "QueuePosition")
+                        .HasDatabaseName("IX_WaitlistEntries_DonationId_Status_QueuePosition");
+
+                    b.ToTable("WaitlistEntries", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_WaitlistEntries_QueuePosition_Positive", "[QueuePosition] > 0");
+
+                            t.HasCheckConstraint("CK_WaitlistEntries_RequestedQuantity_Positive", "[RequestedQuantity] > 0");
+                        });
+                });
+
             modelBuilder.Entity("FoodBridge.Domain.Entities.AuditLog", b =>
                 {
                     b.HasOne("FoodBridge.Domain.Entities.User", "ActorUser")
@@ -447,6 +921,25 @@ namespace FoodBridge.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("ActorUser");
+                });
+
+            modelBuilder.Entity("FoodBridge.Domain.Entities.Complaint", b =>
+                {
+                    b.HasOne("FoodBridge.Domain.Entities.User", "RaisedByUser")
+                        .WithMany()
+                        .HasForeignKey("RaisedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("FoodBridge.Domain.Entities.DonationRequest", "Request")
+                        .WithMany()
+                        .HasForeignKey("RequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("RaisedByUser");
+
+                    b.Navigation("Request");
                 });
 
             modelBuilder.Entity("FoodBridge.Domain.Entities.Donation", b =>
@@ -466,6 +959,17 @@ namespace FoodBridge.Infrastructure.Persistence.Migrations
                     b.Navigation("Donor");
 
                     b.Navigation("Location");
+                });
+
+            modelBuilder.Entity("FoodBridge.Domain.Entities.DonationImage", b =>
+                {
+                    b.HasOne("FoodBridge.Domain.Entities.Donation", "Donation")
+                        .WithMany()
+                        .HasForeignKey("DonationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Donation");
                 });
 
             modelBuilder.Entity("FoodBridge.Domain.Entities.DonationRequest", b =>
@@ -498,6 +1002,33 @@ namespace FoodBridge.Infrastructure.Persistence.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("FoodBridge.Domain.Entities.Feedback", b =>
+                {
+                    b.HasOne("FoodBridge.Domain.Entities.DonationRequest", "Request")
+                        .WithMany()
+                        .HasForeignKey("RequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("FoodBridge.Domain.Entities.User", "RevieweeUser")
+                        .WithMany()
+                        .HasForeignKey("RevieweeUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("FoodBridge.Domain.Entities.User", "ReviewerUser")
+                        .WithMany()
+                        .HasForeignKey("ReviewerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Request");
+
+                    b.Navigation("RevieweeUser");
+
+                    b.Navigation("ReviewerUser");
+                });
+
             modelBuilder.Entity("FoodBridge.Domain.Entities.Notification", b =>
                 {
                     b.HasOne("FoodBridge.Domain.Entities.User", "User")
@@ -507,6 +1038,17 @@ namespace FoodBridge.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("FoodBridge.Domain.Entities.Pickup", b =>
+                {
+                    b.HasOne("FoodBridge.Domain.Entities.DonationRequest", "DonationRequest")
+                        .WithMany("Pickups")
+                        .HasForeignKey("RequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("DonationRequest");
                 });
 
             modelBuilder.Entity("FoodBridge.Domain.Entities.RecipientOrganization", b =>
@@ -520,9 +1062,55 @@ namespace FoodBridge.Infrastructure.Persistence.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("FoodBridge.Domain.Entities.RefreshToken", b =>
+                {
+                    b.HasOne("FoodBridge.Domain.Entities.User", "User")
+                        .WithMany("RefreshTokens")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("FoodBridge.Domain.Entities.ReliabilityAppeal", b =>
+                {
+                    b.HasOne("FoodBridge.Domain.Entities.RecipientOrganization", "RecipientOrganization")
+                        .WithMany()
+                        .HasForeignKey("RecipientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("RecipientOrganization");
+                });
+
+            modelBuilder.Entity("FoodBridge.Domain.Entities.WaitlistEntry", b =>
+                {
+                    b.HasOne("FoodBridge.Domain.Entities.Donation", "Donation")
+                        .WithMany()
+                        .HasForeignKey("DonationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("FoodBridge.Domain.Entities.RecipientOrganization", "RecipientOrganization")
+                        .WithMany()
+                        .HasForeignKey("RecipientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Donation");
+
+                    b.Navigation("RecipientOrganization");
+                });
+
             modelBuilder.Entity("FoodBridge.Domain.Entities.Donation", b =>
                 {
                     b.Navigation("DonationRequests");
+                });
+
+            modelBuilder.Entity("FoodBridge.Domain.Entities.DonationRequest", b =>
+                {
+                    b.Navigation("Pickups");
                 });
 
             modelBuilder.Entity("FoodBridge.Domain.Entities.Donor", b =>
@@ -549,6 +1137,8 @@ namespace FoodBridge.Infrastructure.Persistence.Migrations
                     b.Navigation("Notifications");
 
                     b.Navigation("RecipientOrganization");
+
+                    b.Navigation("RefreshTokens");
                 });
 #pragma warning restore 612, 618
         }

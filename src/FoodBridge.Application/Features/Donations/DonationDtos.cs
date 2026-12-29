@@ -13,7 +13,8 @@ public sealed record CreateDonationRequest(
     DateTimeOffset PreparedAt,
     DateTimeOffset PickupStart,
     DateTimeOffset PickupDeadline,
-    string? StorageNotes);
+    string? StorageNotes,
+    bool AcknowledgeDuplicate = false);
 
 public sealed record UpdateDonationRequest(
     Guid LocationId,
@@ -26,7 +27,8 @@ public sealed record UpdateDonationRequest(
     DateTimeOffset PreparedAt,
     DateTimeOffset PickupStart,
     DateTimeOffset PickupDeadline,
-    string? StorageNotes);
+    string? StorageNotes,
+    bool AcknowledgeDuplicate = false);
 
 public sealed record DonationDto(
     Guid DonationId,

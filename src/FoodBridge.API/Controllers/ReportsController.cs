@@ -38,4 +38,24 @@ public sealed class ReportsController : ApiControllerBase
         var result = await _reportService.GetImpactReportAsync(CurrentUserId, CurrentUserRole, filter, cancellationToken);
         return Ok(ApiResponse<ImpactReportDto>.Ok(result));
     }
+
+    [HttpGet("donations/export")]
+    [Produces("text/csv")]
+    public async Task<IActionResult> ExportDonationsCsv(
+        [FromQuery] ReportFilterQuery filter,
+        CancellationToken cancellationToken)
+    {
+        var csv = await _reportService.ExportDonationsCsvAsync(CurrentUserId, CurrentUserRole, filter, cancellationToken);
+        return File(System.Text.Encoding.UTF8.GetBytes(csv), "text/csv", "donations-report.csv");
+    }
+
+    [HttpGet("impact/export")]
+    [Produces("text/csv")]
+    public async Task<IActionResult> ExportImpactCsv(
+        [FromQuery] ReportFilterQuery filter,
+        CancellationToken cancellationToken)
+    {
+        var csv = await _reportService.ExportImpactCsvAsync(CurrentUserId, CurrentUserRole, filter, cancellationToken);
+        return File(System.Text.Encoding.UTF8.GetBytes(csv), "text/csv", "impact-report.csv");
+    }
 }

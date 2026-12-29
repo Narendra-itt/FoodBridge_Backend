@@ -40,3 +40,21 @@ public sealed record AuthResponse(
     string AccessToken,
     DateTimeOffset AccessTokenExpiresAt,
     string RefreshToken);
+
+public sealed record SendOtpRequest(
+    string Email,
+    string Purpose = "Registration");
+
+public sealed record SendOtpResponse(
+    string Email,
+    DateTimeOffset ExpiresAt,
+    bool EmailDispatched);
+
+public sealed record VerifyOtpRequest(
+    string Email,
+    string Code,
+    string Purpose = "Registration");
+
+public sealed record VerifyOtpResponse(
+    bool Verified,
+    string Message);
